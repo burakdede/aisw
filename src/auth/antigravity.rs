@@ -21,6 +21,10 @@ const API_KEY_FILE: &str = "api-key.json";
 const OAUTH_TIMEOUT: Duration = Duration::from_secs(180);
 const KEYRING_SERVICE: &str = "gemini";
 const KEYRING_ACCOUNT: &str = "antigravity";
+/// agy writes its OAuth token here when the Go keyring cannot be reached
+/// (for example headless Linux with no default Secret Service collection),
+/// and reads it back whenever loading from the keyring fails.
+const LIVE_TOKEN_FILE: &str = "antigravity-oauth-token";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AntigravityAuthClassification {
@@ -50,11 +54,25 @@ pub struct KeyringRef {
     pub account: String,
 }
 
+/// What the live Go keyring held when a snapshot was taken.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LiveKeyringState {
+    Present(Vec<u8>),
+    Absent,
+    /// The keyring could not be reached; the reason is kept for diagnostics.
+    Unavailable(String),
+}
+
 #[derive(Debug, Clone)]
 pub struct LiveSnapshot {
     pub keyring_ref: KeyringRef,
+    /// The credential agy will use: the keyring entry, or agy's token file
+    /// when the keyring is unavailable or empty.
     pub keyring_secret: Option<Vec<u8>>,
     pub settings: Option<Vec<u8>>,
+    pub keyring_state: LiveKeyringState,
+    /// Raw bytes of agy's token file, kept so rollback restores it exactly.
+    pub token_file: Option<Vec<u8>>,
 }
 
 pub fn live_app_dir(user_home: &Path) -> PathBuf {
@@ -63,6 +81,10 @@ pub fn live_app_dir(user_home: &Path) -> PathBuf {
 
 pub fn live_shared_dir(user_home: &Path) -> PathBuf {
     user_home.join(".gemini").join("config")
+}
+
+pub fn live_token_file(user_home: &Path) -> PathBuf {
+    live_app_dir(user_home).join(LIVE_TOKEN_FILE)
 }
 
 pub fn default_live_keyring_ref() -> KeyringRef {
@@ -227,16 +249,121 @@ pub fn live_credentials_snapshot_for_import(user_home: &Path) -> Result<Option<L
 
 pub fn capture_live_snapshot(user_home: &Path) -> Result<LiveSnapshot> {
     let keyring_ref = default_live_keyring_ref();
+    let keyring_state = read_live_keyring_state(&keyring_ref)?;
+    let token_file = read_token_file(user_home)?;
+    let keyring_secret = effective_live_secret(&keyring_state, token_file.as_deref())?;
     Ok(LiveSnapshot {
-        keyring_secret: super::system_keyring::read_go_secret(
-            &keyring_ref.service,
-            &keyring_ref.account,
-        )?
-        .map(|bytes| normalize_secret(&bytes))
-        .transpose()?,
+        keyring_secret,
         keyring_ref,
         settings: read_settings_file(user_home)?,
+        keyring_state,
+        token_file,
     })
+}
+
+impl LiveSnapshot {
+    /// Explains a missing credential when the keyring itself was unreadable,
+    /// so users can tell "not signed in" from "keyring unreachable".
+    pub fn keyring_unavailable_note(&self) -> String {
+        match &self.keyring_state {
+            LiveKeyringState::Unavailable(reason) => {
+                format!("\n  The system keyring could not be read: {reason}")
+            }
+            _ => String::new(),
+        }
+    }
+}
+
+fn read_live_keyring_state(keyring_ref: &KeyringRef) -> Result<LiveKeyringState> {
+    match super::system_keyring::read_go_secret(&keyring_ref.service, &keyring_ref.account) {
+        Ok(Some(bytes)) => Ok(LiveKeyringState::Present(normalize_secret(&bytes)?)),
+        Ok(None) => Ok(LiveKeyringState::Absent),
+        Err(error) => Ok(LiveKeyringState::Unavailable(format!("{error:#}"))),
+    }
+}
+
+fn read_token_file(user_home: &Path) -> Result<Option<Vec<u8>>> {
+    let path = live_token_file(user_home);
+    crate::live_apply::validate_live_path(user_home, &path)?;
+    if !path.exists() {
+        return Ok(None);
+    }
+    fs::read(&path)
+        .map(Some)
+        .with_context(|| format!("could not read {}", path.display()))
+}
+
+/// Mirrors agy's lookup order: the keyring entry wins; the token file is used
+/// when the keyring is unavailable or holds no entry.
+fn effective_live_secret(
+    keyring_state: &LiveKeyringState,
+    token_file: Option<&[u8]>,
+) -> Result<Option<Vec<u8>>> {
+    match (keyring_state, token_file) {
+        (LiveKeyringState::Present(secret), _) => Ok(Some(secret.clone())),
+        (_, Some(bytes)) if !super::trim_credential_payload(bytes).is_empty() => {
+            Ok(Some(normalize_secret(bytes)?))
+        }
+        _ => Ok(None),
+    }
+}
+
+fn read_effective_live_secret(
+    keyring_ref: &KeyringRef,
+    user_home: &Path,
+) -> Result<Option<Vec<u8>>> {
+    let keyring_state = read_live_keyring_state(keyring_ref)?;
+    // agy only falls back to its file for its own default keyring entry.
+    let token_file = if *keyring_ref == default_live_keyring_ref() {
+        read_token_file(user_home)?
+    } else {
+        None
+    };
+    effective_live_secret(&keyring_state, token_file.as_deref())
+}
+
+/// The token file holds the bare credential JSON, never a go-keyring envelope.
+fn token_file_bytes(secret: &[u8]) -> Result<Vec<u8>> {
+    let value = credential_json_value(secret)?
+        .context("Antigravity credential is not a JSON object; cannot write agy's token file")?;
+    serde_json::to_vec(&value).context("could not serialize Antigravity credential")
+}
+
+/// Leaves agy's file untouched when it already holds this credential, so an
+/// idempotent switch does not rewrite the file agy owns.
+fn write_token_file_if_changed(user_home: &Path, path: PathBuf, secret: &[u8]) -> Result<()> {
+    let bytes = token_file_bytes(secret)?;
+    if let Some(existing) = read_token_file(user_home)? {
+        if credential_json_value(&existing)? == credential_json_value(&bytes)? {
+            return Ok(());
+        }
+    }
+    crate::live_apply::apply_transaction(user_home, vec![LiveFileChange::write(path, bytes)])
+}
+
+/// Writes the credential where agy will read it. The keyring is always tried.
+/// agy's token file is updated only when it already exists: agy creates it
+/// when its keyring is unreachable, and a stale file must not keep serving
+/// the previous account. With no token file, a keyring failure is returned
+/// as-is rather than creating a file agy would not otherwise consult.
+fn write_live_secret(keyring_ref: &KeyringRef, secret: &[u8], user_home: &Path) -> Result<()> {
+    let keyring_result = super::system_keyring::write_go_secret(
+        &keyring_ref.service,
+        &keyring_ref.account,
+        &live_secret_bytes(secret)?,
+    );
+    let path = live_token_file(user_home);
+    if *keyring_ref != default_live_keyring_ref() || !path.exists() {
+        return keyring_result;
+    }
+    let file_result = write_token_file_if_changed(user_home, path, secret);
+    match (keyring_result, file_result) {
+        (_, Ok(())) => Ok(()),
+        (Ok(()), Err(file_error)) => Err(file_error),
+        (Err(keyring_error), Err(file_error)) => Err(anyhow::anyhow!(
+            "{keyring_error:#}\nFalling back to agy's token file also failed: {file_error:#}"
+        )),
+    }
 }
 
 fn read_settings_file(user_home: &Path) -> Result<Option<Vec<u8>>> {
@@ -380,7 +507,11 @@ fn write_profile_snapshot_inner(
     overwrite_existing: bool,
 ) -> Result<()> {
     if snapshot.keyring_secret.is_none() {
-        bail!("no Antigravity keyring credential found. Sign in with 'agy' first, then retry.");
+        let reason = snapshot.keyring_unavailable_note();
+        bail!(
+            "no Antigravity credential found in the system keyring or agy's token file. \
+             Sign in with 'agy' first, then retry.{reason}"
+        );
     }
 
     if !uses_oauth_provider(snapshot.settings.as_deref())? {
@@ -443,11 +574,7 @@ pub fn apply_live_credentials(
     };
 
     apply_provider_settings(user_home, None)?;
-    super::system_keyring::write_go_secret(
-        &keyring_ref.service,
-        &keyring_ref.account,
-        &live_secret_bytes(&secret)?,
-    )
+    write_live_secret(&keyring_ref, &secret, user_home)
 }
 
 pub fn apply_api_key_settings(user_home: &Path) -> Result<()> {
@@ -502,11 +629,7 @@ pub fn live_state_matches(
     }
     let keyring_ref = read_profile_keyring_ref(profile_store, profile_name)?;
     let managed_secret = read_managed_secret(profile_store, profile_name, backend)?;
-    let live_secret =
-        super::system_keyring::read_go_secret(&keyring_ref.service, &keyring_ref.account)?;
-    let live_secret = live_secret
-        .map(|bytes| normalize_secret(&bytes))
-        .transpose()?;
+    let live_secret = read_effective_live_secret(&keyring_ref, user_home)?;
     let secrets_match = match (managed_secret.as_deref(), live_secret.as_deref()) {
         (Some(managed), Some(live)) if managed == live => true,
         (Some(managed), Some(live)) => {
@@ -613,21 +736,28 @@ pub fn restore_live_state_after_oauth_add(
 
 pub fn restore_snapshot_to_live(snapshot: &LiveSnapshot, user_home: &Path) -> Result<()> {
     let path = live_app_dir(user_home).join("settings.json");
-    let change = match &snapshot.settings {
+    let settings_change = match &snapshot.settings {
         Some(bytes) => LiveFileChange::write(path, bytes.clone()),
         None => LiveFileChange::delete(path),
     };
-    crate::live_apply::apply_transaction(user_home, vec![change])?;
-    match snapshot.keyring_secret.as_deref() {
-        Some(secret) => super::system_keyring::write_go_secret(
+    let token_path = live_token_file(user_home);
+    let token_change = match &snapshot.token_file {
+        Some(bytes) => LiveFileChange::write(token_path, bytes.clone()),
+        None => LiveFileChange::delete(token_path),
+    };
+    crate::live_apply::apply_transaction(user_home, vec![settings_change, token_change])?;
+    match &snapshot.keyring_state {
+        LiveKeyringState::Present(secret) => super::system_keyring::write_go_secret(
             &snapshot.keyring_ref.service,
             &snapshot.keyring_ref.account,
             &live_secret_bytes(secret)?,
         ),
-        None => super::system_keyring::delete_go_secret(
+        LiveKeyringState::Absent => super::system_keyring::delete_go_secret(
             &snapshot.keyring_ref.service,
             &snapshot.keyring_ref.account,
         ),
+        // Nothing was readable there, so there is nothing to put back.
+        LiveKeyringState::Unavailable(_) => Ok(()),
     }
 }
 
@@ -1029,6 +1159,8 @@ mod tests {
                 keyring_ref: default_live_keyring_ref(),
                 keyring_secret: None,
                 settings: None,
+                keyring_state: LiveKeyringState::Absent,
+                token_file: None,
             },
             &user_home,
         )
@@ -1226,5 +1358,264 @@ mod tests {
         assert_eq!(normalize_secret(b"deadbeef").unwrap(), b"deadbeef");
         assert!(normalize_secret(b"go-keyring-base64:not-base64").is_err());
         assert!(normalize_secret(b"go-keyring-encoded:7b").is_err());
+    }
+
+    // agy falls back to ~/.gemini/antigravity-cli/antigravity-oauth-token when
+    // the Go keyring cannot be reached (headless Linux without a default Secret
+    // Service collection). These cover capture, switch and rollback there.
+
+    const FILE_WORK: &[u8] = br#"{"token":{"access_token":"work-access","refresh_token":"work-refresh"},"auth_method":"oauth","id_token_email":"work@example.com"}"#;
+    const FILE_PERSONAL: &[u8] = br#"{"token":{"access_token":"personal-access","refresh_token":"personal-refresh"},"auth_method":"oauth","id_token_email":"personal@example.com"}"#;
+
+    fn write_token_file_fixture(user_home: &Path, bytes: &[u8]) {
+        fs::create_dir_all(live_app_dir(user_home)).unwrap();
+        fs::write(live_token_file(user_home), bytes).unwrap();
+    }
+
+    fn live_token_value(user_home: &Path) -> serde_json::Value {
+        serde_json::from_slice(&fs::read(live_token_file(user_home)).unwrap()).unwrap()
+    }
+
+    fn json(bytes: &[u8]) -> serde_json::Value {
+        serde_json::from_slice(bytes).unwrap()
+    }
+
+    fn add_profile_from_live(
+        profile_store: &ProfileStore,
+        config_store: &ConfigStore,
+        name: &str,
+        user_home: &Path,
+    ) {
+        let snapshot = capture_live_snapshot(user_home).unwrap();
+        profile_store.create(Tool::Antigravity, name).unwrap();
+        write_profile_snapshot(
+            profile_store,
+            config_store,
+            name,
+            None,
+            CredentialBackend::File,
+            &snapshot,
+            false,
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn capture_reads_token_file_when_keyring_is_unavailable() {
+        let _g = crate::SPAWN_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let temp = tempdir().unwrap();
+        let _keyring = EnvVarGuard::set("AISW_KEYRING_TEST_DIR", temp.path());
+        let _unavailable = EnvVarGuard::set_value("AISW_GO_KEYRING_TEST_UNAVAILABLE", "1");
+        let user_home = temp.path().join("user");
+        write_token_file_fixture(&user_home, FILE_WORK);
+
+        let snapshot = capture_live_snapshot(&user_home).unwrap();
+
+        assert!(matches!(
+            snapshot.keyring_state,
+            LiveKeyringState::Unavailable(_)
+        ));
+        assert_eq!(snapshot.token_file.as_deref(), Some(FILE_WORK));
+        assert_eq!(
+            json(snapshot.keyring_secret.as_deref().unwrap()),
+            json(FILE_WORK)
+        );
+    }
+
+    #[test]
+    fn capture_prefers_keyring_entry_over_token_file() {
+        let _g = crate::SPAWN_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let temp = tempdir().unwrap();
+        let _keyring = EnvVarGuard::set("AISW_KEYRING_TEST_DIR", temp.path());
+        let user_home = temp.path().join("user");
+        write_live_state(&user_home, FILE_PERSONAL);
+        write_token_file_fixture(&user_home, FILE_WORK);
+
+        let snapshot = capture_live_snapshot(&user_home).unwrap();
+
+        assert_eq!(
+            json(snapshot.keyring_secret.as_deref().unwrap()),
+            json(FILE_PERSONAL)
+        );
+    }
+
+    #[test]
+    fn missing_credential_error_names_the_keyring_failure() {
+        let _g = crate::SPAWN_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let temp = tempdir().unwrap();
+        let _keyring = EnvVarGuard::set("AISW_KEYRING_TEST_DIR", temp.path());
+        let _unavailable = EnvVarGuard::set_value("AISW_GO_KEYRING_TEST_UNAVAILABLE", "1");
+        let home = temp.path().join("home");
+        let user_home = temp.path().join("user");
+        fs::create_dir_all(&home).unwrap();
+        fs::create_dir_all(&user_home).unwrap();
+        let profile_store = ProfileStore::new(&home);
+        let config_store = ConfigStore::new(&home);
+
+        let snapshot = capture_live_snapshot(&user_home).unwrap();
+        assert!(snapshot.keyring_secret.is_none());
+        profile_store.create(Tool::Antigravity, "work").unwrap();
+        let error = write_profile_snapshot(
+            &profile_store,
+            &config_store,
+            "work",
+            None,
+            CredentialBackend::File,
+            &snapshot,
+            false,
+        )
+        .unwrap_err()
+        .to_string();
+
+        assert!(error.contains("agy's token file"), "{error}");
+        assert!(
+            error.contains("AISW_GO_KEYRING_TEST_UNAVAILABLE"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn switching_writes_token_file_when_keyring_is_unavailable() {
+        let _g = crate::SPAWN_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let temp = tempdir().unwrap();
+        let _keyring = EnvVarGuard::set("AISW_KEYRING_TEST_DIR", temp.path());
+        let _unavailable = EnvVarGuard::set_value("AISW_GO_KEYRING_TEST_UNAVAILABLE", "1");
+        let home = temp.path().join("home");
+        let user_home = temp.path().join("user");
+        fs::create_dir_all(&home).unwrap();
+        let profile_store = ProfileStore::new(&home);
+        let config_store = ConfigStore::new(&home);
+
+        write_token_file_fixture(&user_home, FILE_WORK);
+        add_profile_from_live(&profile_store, &config_store, "work", &user_home);
+        write_token_file_fixture(&user_home, FILE_PERSONAL);
+        add_profile_from_live(&profile_store, &config_store, "personal", &user_home);
+
+        apply_live_credentials(&profile_store, "work", CredentialBackend::File, &user_home)
+            .unwrap();
+        assert_eq!(live_token_value(&user_home), json(FILE_WORK));
+        assert!(live_state_matches(
+            &profile_store,
+            "work",
+            AuthMethod::OAuth,
+            CredentialBackend::File,
+            &user_home,
+        )
+        .unwrap());
+        assert!(!live_state_matches(
+            &profile_store,
+            "personal",
+            AuthMethod::OAuth,
+            CredentialBackend::File,
+            &user_home,
+        )
+        .unwrap());
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(live_token_file(&user_home))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+    }
+
+    #[test]
+    fn switching_updates_an_existing_token_file_alongside_the_keyring() {
+        let _g = crate::SPAWN_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let temp = tempdir().unwrap();
+        let _keyring = EnvVarGuard::set("AISW_KEYRING_TEST_DIR", temp.path());
+        let home = temp.path().join("home");
+        let user_home = temp.path().join("user");
+        fs::create_dir_all(&home).unwrap();
+        let profile_store = ProfileStore::new(&home);
+        let config_store = ConfigStore::new(&home);
+
+        write_live_state(&user_home, FILE_WORK);
+        add_profile_from_live(&profile_store, &config_store, "work", &user_home);
+        // A stale file from an earlier headless session must not keep serving
+        // the old account if agy later falls back to it.
+        write_token_file_fixture(&user_home, FILE_PERSONAL);
+
+        apply_live_credentials(&profile_store, "work", CredentialBackend::File, &user_home)
+            .unwrap();
+
+        assert_eq!(live_token_value(&user_home), json(FILE_WORK));
+        let keyring =
+            super::super::system_keyring::read_go_secret(KEYRING_SERVICE, KEYRING_ACCOUNT)
+                .unwrap()
+                .unwrap();
+        assert_eq!(json(&keyring), json(FILE_WORK));
+    }
+
+    #[test]
+    fn switching_leaves_a_token_file_with_the_same_credential_untouched() {
+        let _g = crate::SPAWN_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let temp = tempdir().unwrap();
+        let _keyring = EnvVarGuard::set("AISW_KEYRING_TEST_DIR", temp.path());
+        let _unavailable = EnvVarGuard::set_value("AISW_GO_KEYRING_TEST_UNAVAILABLE", "1");
+        let home = temp.path().join("home");
+        let user_home = temp.path().join("user");
+        fs::create_dir_all(&home).unwrap();
+        let profile_store = ProfileStore::new(&home);
+        let config_store = ConfigStore::new(&home);
+
+        let pretty = serde_json::to_vec_pretty(&json(FILE_WORK)).unwrap();
+        write_token_file_fixture(&user_home, &pretty);
+        add_profile_from_live(&profile_store, &config_store, "work", &user_home);
+
+        apply_live_credentials(&profile_store, "work", CredentialBackend::File, &user_home)
+            .unwrap();
+
+        assert_eq!(fs::read(live_token_file(&user_home)).unwrap(), pretty);
+    }
+
+    #[test]
+    fn restore_snapshot_restores_token_file_and_skips_unavailable_keyring() {
+        let _g = crate::SPAWN_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let temp = tempdir().unwrap();
+        let _keyring = EnvVarGuard::set("AISW_KEYRING_TEST_DIR", temp.path());
+        let _unavailable = EnvVarGuard::set_value("AISW_GO_KEYRING_TEST_UNAVAILABLE", "1");
+        let user_home = temp.path().join("user");
+        write_token_file_fixture(&user_home, FILE_WORK);
+        let before = capture_live_snapshot(&user_home).unwrap();
+
+        write_token_file_fixture(&user_home, FILE_PERSONAL);
+        restore_snapshot_to_live(&before, &user_home).unwrap();
+        assert_eq!(fs::read(live_token_file(&user_home)).unwrap(), FILE_WORK);
+
+        fs::remove_file(live_token_file(&user_home)).unwrap();
+        let empty = capture_live_snapshot(&user_home).unwrap();
+        write_token_file_fixture(&user_home, FILE_PERSONAL);
+        restore_snapshot_to_live(&empty, &user_home).unwrap();
+        assert!(!live_token_file(&user_home).exists());
+    }
+
+    #[test]
+    fn switching_without_keyring_or_token_file_reports_the_keyring_error() {
+        let _g = crate::SPAWN_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let temp = tempdir().unwrap();
+        let _keyring = EnvVarGuard::set("AISW_KEYRING_TEST_DIR", temp.path());
+        let home = temp.path().join("home");
+        let user_home = temp.path().join("user");
+        fs::create_dir_all(&home).unwrap();
+        let profile_store = ProfileStore::new(&home);
+        let config_store = ConfigStore::new(&home);
+        write_live_state(&user_home, FILE_WORK);
+        add_profile_from_live(&profile_store, &config_store, "work", &user_home);
+
+        let _unavailable = EnvVarGuard::set_value("AISW_GO_KEYRING_TEST_UNAVAILABLE", "1");
+        let error =
+            apply_live_credentials(&profile_store, "work", CredentialBackend::File, &user_home)
+                .unwrap_err()
+                .to_string();
+
+        assert!(
+            error.contains("AISW_GO_KEYRING_TEST_UNAVAILABLE"),
+            "{error}"
+        );
+        assert!(!live_token_file(&user_home).exists());
     }
 }

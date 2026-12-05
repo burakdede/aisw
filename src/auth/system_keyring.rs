@@ -115,6 +115,16 @@ pub fn delete_generic_password(service: &str, account: &str) -> Result<()> {
     }
 }
 
+/// Lets integration tests reproduce hosts where the Go keyring cannot be
+/// reached (headless Linux without a default Secret Service collection).
+/// `test_overrides` keeps this inert in release builds.
+fn reject_if_go_keyring_unavailable_for_tests() -> Result<()> {
+    if test_overrides::var("AISW_GO_KEYRING_TEST_UNAVAILABLE").is_some() {
+        anyhow::bail!("Go keyring is unavailable (AISW_GO_KEYRING_TEST_UNAVAILABLE)");
+    }
+    Ok(())
+}
+
 fn validate_go_keyring_ref(service: &str, account: &str) -> Result<()> {
     if service.is_empty()
         || account.is_empty()
@@ -150,6 +160,7 @@ fn go_collection(
 
 pub(crate) fn read_go_secret(service: &str, account: &str) -> Result<Option<Vec<u8>>> {
     validate_go_keyring_ref(service, account)?;
+    reject_if_go_keyring_unavailable_for_tests()?;
     if let Some(root) = fake_root() {
         return read_fake_password(&root, service, Some(account));
     }
@@ -191,6 +202,7 @@ pub(crate) fn read_go_secret(service: &str, account: &str) -> Result<Option<Vec<
 
 pub(crate) fn write_go_secret(service: &str, account: &str, secret: &[u8]) -> Result<()> {
     validate_go_keyring_ref(service, account)?;
+    reject_if_go_keyring_unavailable_for_tests()?;
     if let Some(root) = fake_root() {
         return write_fake_password(&root, service, account, secret);
     }
@@ -238,6 +250,7 @@ pub(crate) fn write_go_secret(service: &str, account: &str, secret: &[u8]) -> Re
 
 pub(crate) fn delete_go_secret(service: &str, account: &str) -> Result<()> {
     validate_go_keyring_ref(service, account)?;
+    reject_if_go_keyring_unavailable_for_tests()?;
     if let Some(root) = fake_root() {
         return delete_fake_password(&root, service, account);
     }

@@ -1095,14 +1095,15 @@ fn from_live_antigravity(args: AddArgs, home: &Path, user_home: &Path) -> Result
     let config_store = ConfigStore::new(home);
     let backend = requested_backend(&args).unwrap_or(CredentialBackend::File);
 
-    let snapshot = auth::antigravity::live_credentials_snapshot_for_import(user_home)?
-        .with_context(|| {
-            format!(
-                "no live Antigravity credentials found — run 'agy' and sign in first, \
-                 then retry 'aisw add antigravity {} --from-live'.",
-                args.profile_name,
-            )
-        })?;
+    let snapshot = auth::antigravity::capture_live_snapshot(user_home)?;
+    if snapshot.keyring_secret.is_none() {
+        anyhow::bail!(
+            "no live Antigravity credentials found in the system keyring or agy's token file — \
+             run 'agy' and sign in first, then retry 'aisw add antigravity {} --from-live'.{}",
+            args.profile_name,
+            snapshot.keyring_unavailable_note(),
+        );
+    }
 
     let overwriting = prepare_from_live_target(
         &profile_store,
