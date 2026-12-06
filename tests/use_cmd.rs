@@ -1450,3 +1450,63 @@ fn failing_gemini_use_does_not_leak_api_key() {
     assert!(!output.status.success(), "use should fail");
     assert_output_redacts_secret(&output, VALID_GEMINI_KEY);
 }
+
+// Headless Linux: agy keeps its token in a file when the Go keyring has no
+// default Secret Service collection. aisw must capture and switch that file.
+#[test]
+fn antigravity_from_live_and_use_work_through_agy_token_file_without_keyring() {
+    let env = TestEnv::new();
+    env.add_fake_tool("agy", "agy 1.0.0");
+    let token_file = env
+        .fake_home
+        .join(".gemini")
+        .join("antigravity-cli")
+        .join("antigravity-oauth-token");
+    std::fs::create_dir_all(token_file.parent().unwrap()).unwrap();
+
+    for (name, secret) in [
+        ("work", ANTIGRAVITY_SECRET_WORK),
+        ("personal", ANTIGRAVITY_SECRET_PERSONAL),
+    ] {
+        std::fs::write(&token_file, secret).unwrap();
+        env.cmd()
+            .env("AISW_GO_KEYRING_TEST_UNAVAILABLE", "1")
+            .args(["add", "antigravity", name, "--from-live"])
+            .assert()
+            .success();
+    }
+
+    let live = || -> serde_json::Value {
+        serde_json::from_slice(&std::fs::read(&token_file).unwrap()).unwrap()
+    };
+    let expected = |secret: &str| -> serde_json::Value { serde_json::from_str(secret).unwrap() };
+
+    env.cmd()
+        .env("AISW_GO_KEYRING_TEST_UNAVAILABLE", "1")
+        .args(["use", "antigravity", "work"])
+        .assert()
+        .success();
+    assert_eq!(live(), expected(ANTIGRAVITY_SECRET_WORK));
+
+    env.cmd()
+        .env("AISW_GO_KEYRING_TEST_UNAVAILABLE", "1")
+        .args(["use", "antigravity", "personal"])
+        .assert()
+        .success();
+    assert_eq!(live(), expected(ANTIGRAVITY_SECRET_PERSONAL));
+    env.assert_file_is_600(&token_file);
+}
+
+#[test]
+fn antigravity_from_live_without_keyring_or_token_file_explains_why() {
+    let env = TestEnv::new();
+    env.add_fake_tool("agy", "agy 1.0.0");
+
+    env.cmd()
+        .env("AISW_GO_KEYRING_TEST_UNAVAILABLE", "1")
+        .args(["add", "antigravity", "work", "--from-live"])
+        .assert()
+        .failure()
+        .stderr(contains("agy's token file"))
+        .stderr(contains("system keyring could not be read"));
+}

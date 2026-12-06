@@ -22,6 +22,13 @@
 
 ### Fixed
 
+- Antigravity `--from-live`, `init`, `status`, and `use` now work on hosts
+  where `agy` falls back to `~/.gemini/antigravity-cli/antigravity-oauth-token`
+  because the Go keyring is unreachable (for example headless Linux without a
+  default Secret Service collection or without `DBUS_SESSION_BUS_ADDRESS`).
+  Previously capture failed with "could not find Go keyring's default
+  collection" or a DBus autolaunch error. When no credential is found, the
+  error now includes the keyring failure.
 - `status` now distinguishes present, missing, and unrecognized credential
   layouts instead of treating any regular profile file as a credential.
 - Backup restore now commits profile metadata only after its files and secure

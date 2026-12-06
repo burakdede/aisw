@@ -110,6 +110,7 @@ API key profiles store a `.env` file containing `GEMINI_API_KEY=<key>`. Switchin
 
 - Live auth: OS-native keyring entry (`service=gemini`, `account=antigravity`) as observed in upstream issue reports and docs-aligned behavior.
 - Native transport: macOS Go envelopes, Windows `gemini:antigravity` with raw UTF-8, and Linux login/default Secret Service collection with service/username attributes. aisw-managed keyring entries use a separate storage contract.
+- Token-file fallback: when the Go keyring cannot be reached (for example headless Linux without a default Secret Service collection), `agy` stores its OAuth token in `~/.gemini/antigravity-cli/antigravity-oauth-token` and reads it whenever loading from the keyring fails. aisw follows the same order: a keyring entry wins; otherwise `--from-live`, `init`, and `status` read the token file. Switching always writes the keyring and also updates the token file when it exists, so `agy` cannot fall back to a stale account; aisw never creates that file itself.
 - Provider selection: `modelProvider` in `~/.gemini/antigravity-cli/settings.json`; other config/runtime files remain shared.
 - `--from-live`: captures the current live keyring-backed session without copying global configuration or runtime files.
 - Interactive OAuth: launches `agy`, captures the resulting live keyring session, and restores the prior live state unless `--set-active` is requested.
