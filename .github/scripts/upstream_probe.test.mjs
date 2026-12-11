@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { isolatedEnvironment, runProcess, probeCodex, codexReportsKey } from './upstream_probe.mjs';
+import { isolatedEnvironment, runProcess, probeCodex, codexReportsKey, windowsSystemEnvironment } from './upstream_probe.mjs';
 
 test('probe environment excludes ambient credentials, proxies and runtime injection', () => {
   const env = isolatedEnvironment('/tmp/synthetic-probe', '/tmp/synthetic-probe/bin');
@@ -45,4 +45,14 @@ test('real Codex status formats must identify the selected synthetic key', () =>
   }
   assert.equal(codexReportsKey({ code: 0, stdout: 'Logged in using ChatGPT', stderr: '' }, 'aaaaa'), false);
   assert.equal(codexReportsKey({ code: 1, stdout: 'API key configured - aaaaa', stderr: '' }, 'aaaaa'), false);
+});
+
+
+test('Windows probes retain safe command discovery without ambient credentials', () => {
+  const env = windowsSystemEnvironment('C:\\Windows');
+  assert.equal(env.PATHEXT, '.COM;.EXE;.BAT;.CMD');
+  assert.equal(env.ComSpec, 'C:\\Windows\\System32\\cmd.exe');
+  assert.equal(env.SystemRoot, 'C:\\Windows');
+  assert.deepEqual(Object.keys(env).sort(), ['ComSpec', 'PATHEXT', 'SystemRoot', 'WINDIR']);
+  assert.throws(() => windowsSystemEnvironment(undefined), /system root/);
 });

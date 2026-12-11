@@ -1,6 +1,12 @@
 import { spawn } from 'node:child_process';
 import { chmod, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, win32 } from 'node:path';
+
+export function windowsSystemEnvironment(systemRoot) {
+  if (!systemRoot || !win32.isAbsolute(systemRoot)) throw new Error('Windows system root is required');
+  return { SystemRoot: systemRoot, WINDIR: systemRoot,
+    ComSpec: win32.join(systemRoot, 'System32/cmd.exe'), PATHEXT: '.COM;.EXE;.BAT;.CMD' };
+}
 
 export function isolatedEnvironment(root, bin, systemRoot = process.env.SystemRoot, home = join(root, 'home')) {
   const env = {
@@ -16,9 +22,7 @@ export function isolatedEnvironment(root, bin, systemRoot = process.env.SystemRo
     CI: '1', NO_COLOR: '1', TERM: 'dumb',
   };
   if (process.platform === 'win32') {
-    if (!systemRoot) throw new Error('Windows system root is required');
-    env.SystemRoot = systemRoot;
-    env.WINDIR = systemRoot;
+    Object.assign(env, windowsSystemEnvironment(systemRoot));
     env.APPDATA = join(home, 'AppData/Roaming');
     env.LOCALAPPDATA = join(home, 'AppData/Local');
   }

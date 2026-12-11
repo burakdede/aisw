@@ -13,8 +13,13 @@ $rootItem = Get-Item -LiteralPath $Root
 if (!$rootItem.PSIsContainer -or ($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
     throw 'Fixture root must be a regular directory'
 }
+function Set-ProbeStage([string]$stage) {
+    if ($Action -eq 'acquire') { [IO.File]::WriteAllText((Join-Path $rootItem.FullName 'gemini-stage'), $stage) }
+}
+Set-ProbeStage 'windows-context'
 $profileHome = [Environment]::GetFolderPath([Environment+SpecialFolder]::UserProfile)
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent().User
+Set-ProbeStage 'windows-root-acl'
 $rootAcl = Get-Acl -LiteralPath $rootItem.FullName
 if ($rootAcl.Access.Count -ne 1 -or
     $rootAcl.Access[0].IdentityReference.Translate([Security.Principal.SecurityIdentifier]) -ne $identity) {
@@ -26,12 +31,14 @@ $marker = Join-Path $providerRoot '.aisw-probe-owner'
 $nonce = $LeaseId.ToString()
 
 if ($Action -eq 'acquire') {
+    Set-ProbeStage 'windows-state-preflight'
     foreach ($path in @('.gemini', '.codex', '.claude', '.claude.json')) {
         if (Test-Path -LiteralPath (Join-Path $profileHome $path)) { throw 'Pre-existing provider state must not be modified' }
     }
     if (Test-Path -LiteralPath $leasePath) { throw 'A profile lease already exists' }
     New-Item -ItemType Directory -Path $providerRoot | Out-Null
     [IO.File]::WriteAllText($marker, $nonce)
+    Set-ProbeStage 'windows-provider-acl'
     $acl = Get-Acl -LiteralPath $providerRoot
     $acl.SetAccessRuleProtection($true, $false)
     $acl.SetOwner($identity)
@@ -43,6 +50,7 @@ if ($Action -eq 'acquire') {
         $actual.Access[0].IdentityReference.Translate([Security.Principal.SecurityIdentifier]) -ne $identity) {
         throw 'Private Gemini ACL verification failed'
     }
+    Set-ProbeStage 'windows-lease'
     @{ nonce = $nonce; home = $profileHome; sid = $identity.Value; run = $env:GITHUB_RUN_ID;
        attempt = $env:GITHUB_RUN_ATTEMPT } | ConvertTo-Json -Compress | Set-Content -LiteralPath $leasePath -Encoding utf8
     @{ home = $profileHome; isolation = 'disposable-hosted-os-profile-private-provider-directory' } | ConvertTo-Json -Compress

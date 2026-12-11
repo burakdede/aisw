@@ -49,9 +49,10 @@ async function probe(root) {
     } catch (error) {
       const stage = await readFile(join(caseRoot, 'gemini-stage'), 'utf8').catch(error => { if (error.code === 'ENOENT') return undefined; throw error; });
       const knownStages = ['profile-acquire', 'filesystem-setup', 'reader-discovery', 'installed-version', 'aisw-add', 'aisw-use', 'aisw-status',
-        'released-reader', 'aisw-verify', 'aisw-rollback', 'complete'];
+        'released-reader', 'aisw-verify', 'aisw-rollback', 'complete', 'windows-context', 'windows-root-acl', 'windows-state-preflight',
+        'windows-provider-acl', 'windows-lease'];
       reports.push({ version, status: 'failed', reason: error.message === 'Probe timed out' ? 'process-timeout' : 'gemini-probe-error',
-        lastStage: knownStages.includes(stage) ? stage : undefined });
+        lastStage: knownStages.includes(stage) ? stage : undefined, diagnostic: error.probeDiagnostic });
     }
   }
   const report = { ...base, status: reports.every(row => row.status === 'passed') ? 'passed' : 'failed', networkControl: 'passed', reports };

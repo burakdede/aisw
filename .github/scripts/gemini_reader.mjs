@@ -150,7 +150,12 @@ async function probeGeminiInProfile({ root, packageRoot, version, aiswBinary, ex
     const runAisw = async args => {
       await stage(`aisw-${args[0]}`);
       const result = await execute(aisw, [...args, '--json'], options);
-      if (result.code !== 0) throw new Error(`AISW ${args[0]} failed during Gemini probe`);
+      if (result.code !== 0) {
+        const kinds = ['validation_error', 'tool_not_installed', 'permission_denied', 'profile_already_exists', 'config_locked', 'config_corrupt', 'auth_failed'];
+        let kind;
+        try { const json = JSON.parse(result.stdout); if (kinds.includes(json.error?.kind)) kind = json.error.kind; } catch { /* Raw process output is intentionally omitted. */ }
+        throw Object.assign(new Error(`AISW ${args[0]} failed during Gemini probe`), { probeDiagnostic: { kind, exitCode: result.code } });
+      }
       const json = JSON.parse(result.stdout);
       if (json.ok === false) throw new Error(`AISW ${args[0]} rejected the Gemini fixture`);
       return json.result ?? json;
