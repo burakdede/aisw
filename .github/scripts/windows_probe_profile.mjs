@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { mkdir } from 'node:fs/promises';
 import { runProcess, windowsSystemEnvironment } from './upstream_probe.mjs';
 
-export async function acquireWindowsProfile(root) {
+export async function acquireWindowsProfile(root, provider = 'gemini') {
+  if (!['gemini', 'claude', 'codex'].includes(provider)) throw new Error('Unsupported profile provider');
   if (process.platform !== 'win32' || process.env.GITHUB_ACTIONS !== 'true'
       || process.env.RUNNER_ENVIRONMENT !== 'github-hosted') {
     throw new Error('Windows profile fixtures require a disposable GitHub-hosted runner');
@@ -21,7 +22,7 @@ export async function acquireWindowsProfile(root) {
   for (const path of [temporary, join(temporary, 'Roaming'), join(temporary, 'Local')]) await mkdir(path, { mode: 0o700 });
   const invoke = async action => {
     const result = await runProcess(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script,
-      '-Action', action, '-Root', root, '-LeaseId', leaseId], {
+      '-Action', action, '-Root', root, '-LeaseId', leaseId, '-Provider', provider], {
       env: { ...windowsSystemEnvironment(systemRoot), PATH: join(systemRoot, 'System32'), TEMP: temporary, TMP: temporary,
         USERPROFILE: process.env.USERPROFILE, APPDATA: join(temporary, 'Roaming'), LOCALAPPDATA: join(temporary, 'Local'),
         ProgramFiles: process.env.ProgramFiles, ProgramData: process.env.ProgramData,

@@ -80,11 +80,11 @@ export function codexReportsKey(result, marker) {
       && line.includes(marker));
 }
 
-export async function probeCodex({ aiswBinary, agentBinary, root, execute, backend = 'file', legacyAiswBinary }) {
+export async function probeCodex({ aiswBinary, agentBinary, root, execute, backend = 'file', legacyAiswBinary, homeOverride }) {
   if (!['file', 'system-keyring'].includes(backend)) throw new Error('Unsupported managed backend');
   if (typeof execute !== 'function') throw new Error('A verified offline sandbox executor is required');
   const bin = join(root, 'bin');
-  const home = join(root, 'home');
+  const home = homeOverride || join(root, 'home');
   await mkdir(bin, { recursive: true, mode: 0o700 });
   await mkdir(join(root, 'tmp'), { recursive: true });
   await mkdir(join(home, '.codex'), { recursive: true });
@@ -99,7 +99,7 @@ export async function probeCodex({ aiswBinary, agentBinary, root, execute, backe
     await copyFile(legacyAiswBinary, creator);
     await chmod(creator, 0o700);
   }
-  const env = isolatedEnvironment(root, bin);
+  const env = isolatedEnvironment(root, bin, process.env.SystemRoot, home);
   const options = { env, cwd: home };
   const checks = [];
   const check = (name, passed) => checks.push({ name, status: passed ? 'passed' : 'failed' });
