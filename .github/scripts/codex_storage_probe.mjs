@@ -150,7 +150,35 @@ export function failureDiagnostic(result, root, keys) {
   return { exitCode: result.code, osStatus: code ? Number(code) : undefined, message };
 }
 
-export async function storageCandidate({ root, binary, store, execute, session }) {
+async function prepareMacKeychainHome(root, options, execute) {
+  if (process.platform !== 'darwin' || process.env.GITHUB_ACTIONS !== 'true'
+      || process.env.AISW_DISPOSABLE_STORE_PROBE !== '1') {
+    throw new Error('Keychain home setup requires a disposable macOS runner');
+  }
+  const keychain = join(root, 'native.keychain-db');
+  for (const directory of ['Library/Preferences', 'Library/Keychains']) {
+    await mkdir(join(options.env.HOME, directory), { recursive: true, mode: 0o700 });
+  }
+  for (const args of [['list-keychains', '-d', 'user', '-s', keychain], ['default-keychain', '-d', 'user', '-s', keychain]]) {
+    const result = await runProcess('/usr/bin/security', args, options);
+    if (result.code !== 0) {
+      throw Object.assign(new Error('Could not configure isolated Keychain home'), {
+        reason: 'native-home-setup', diagnostic: failureDiagnostic(result, root, []),
+      });
+    }
+  }
+  const selected = await execute('/usr/bin/security', ['default-keychain', '-d', 'user'], options);
+  const path = selected.stdout.trim().replace(/^"|"$/g, '');
+  const expected = await realpath(keychain);
+  const actual = selected.code === 0 ? await realpath(path).catch(() => null) : null;
+  if (actual !== expected) {
+    throw Object.assign(new Error('Isolated home cannot resolve the disposable default Keychain'), {
+      reason: 'native-default-keychain-unavailable', diagnostic: failureDiagnostic(selected, root, []),
+    });
+  }
+}
+
+export async function storageCandidate({ root, binary, store, execute, session, prepareNativeHome }) {
   if (!['file', 'keyring'].includes(store)) throw new Error('Unsupported candidate');
   const keys = { a: 'sk-aaaaaaa-synthetic-aaaaaaaa', b: 'sk-bbbbbbb-synthetic-bbbbbbbb' };
   const checks = [];
@@ -168,6 +196,9 @@ export async function storageCandidate({ root, binary, store, execute, session }
       await mkdir(path, { recursive: true, mode: 0o700 });
     }
     await writeFile(join(envs[name].CODEX_HOME, 'config.toml'), `cli_auth_credentials_store = "${store}"\n`, { mode: 0o600 });
+    if (store === 'keyring' && prepareNativeHome) {
+      await prepareNativeHome({ env: envs[name], cwd: envs[name].HOME });
+    }
   }
   const invoke = (name, args, input) => execute(binary, args, {
     env: envs[name], cwd: envs[name].HOME, input, timeoutMs: 20_000,
@@ -251,6 +282,7 @@ async function controls(root, execute) {
     if (result.code !== 3) throw new Error('Real-home isolation control failed');
   }
   if (process.platform === 'darwin') {
+    await prepareMacKeychainHome(root, options, execute);
     const keychain = join(root, 'native.keychain-db');
     const entry = ['-s', 'aisw-codex-probe-control', '-a', 'synthetic-control'];
     const added = await execute('/usr/bin/security', ['add-generic-password', ...entry, '-w', 'public-fixture', '-T', '/usr/bin/security', keychain], options);
@@ -282,15 +314,18 @@ async function probe(root) {
       try {
         const result = await storageCandidate({ root: join(root, `${version}-${store}`), store,
           binary: join(root, 'bin', `codex-${version}${process.platform === 'win32' ? '.exe' : ''}`),
-          execute, session: process.env });
+          execute, session: process.env, prepareNativeHome: process.platform === 'darwin'
+            ? options => prepareMacKeychainHome(root, options, execute) : undefined });
         reports.push({ version, ...result });
       } catch (error) {
-        reports.push({ version, store, status: 'failed', reason: error.message === 'Probe timed out' ? 'process-timeout' : 'probe-error' });
+        reports.push({ version, store, status: 'failed', reason: error.reason || (error.message === 'Probe timed out' ? 'process-timeout' : 'probe-error'),
+          diagnostic: error.diagnostic });
       }
     }
   }
   const report = { ...base,
-    networkControl: 'passed', nativeStore: 'disposable-runner', reports };
+    networkControl: 'passed', nativeDefaultControl: process.platform === 'darwin' ? 'passed' : 'not-applicable',
+    nativeStore: 'disposable-runner', reports };
   await writeFile(join(root, 'reports/storage.json'), JSON.stringify(report, null, 2));
   if (reports.some(report => report.status !== 'passed')) process.exitCode = 1;
 }

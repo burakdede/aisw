@@ -103,6 +103,26 @@ for (const store of ['file', 'keyring']) {
   });
 }
 
+test('native home setup completes before Codex can access the store', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'aisw-native-home-test-'));
+  try {
+    const homes = [];
+    const report = await storageCandidate({ root: join(root, 'prepared'), store: 'keyring', binary: 'fixture', session,
+      execute: fixture('keyring'), prepareNativeHome: async options => {
+        assert.equal(await readFile(join(options.env.CODEX_HOME, 'config.toml'), 'utf8'), 'cli_auth_credentials_store = "keyring"\n');
+        homes.push(options.env.HOME);
+      } });
+    assert.equal(report.status, 'passed');
+    assert.equal(new Set(homes).size, 2);
+    let invocations = 0;
+    await assert.rejects(storageCandidate({ root: join(root, 'unavailable'), store: 'keyring', binary: 'fixture', session,
+      execute: async () => { invocations++; throw new Error('must not launch'); },
+      prepareNativeHome: async () => { throw Object.assign(new Error('no default Keychain'), { reason: 'native-home-setup' }); },
+    }), error => error.reason === 'native-home-setup');
+    assert.equal(invocations, 0);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test('native storage experiment rejects silent wrong-profile selection and plaintext leakage', async () => {
   for (const options of [{ leak: true }, { wrongProfile: true }]) {
     const root = await mkdtemp(join(tmpdir(), 'aisw-storage-test-'));

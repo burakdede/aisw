@@ -53,6 +53,9 @@ gh workflow run credential-store-canary.yml --ref <task-branch> \
   -f run_canary=false -f codex_storage_probe=true
 ```
 
+For focused diagnosis, add `-f codex_probe_os=macos-15-intel` (or
+`ubuntu-latest` / `windows-latest`). The default `all` supplies release evidence.
+
 The registered workflow can run a task branch before its changes merge.
 It resolves Codex 0.153.4 and 0.177.1 from official GitHub release metadata,
 verifies each artifact digest, and exercises file and native storage on
@@ -69,7 +72,8 @@ root and executable firewall rules. Positive and negative controls check
 network isolation before Codex runs. The child environment excludes ambient
 provider/GitHub credentials and AISW's simulated keyring transport. The local
 Node tests use fixtures and never open the native credential store. macOS also
-checks a synthetic Keychain write/read independently of Codex. Runtime aliases
+checks a synthetic Keychain write/read independently of Codex and verifies
+user-domain default-Keychain lookup from each isolated home. Runtime aliases
 are permitted only when they point to the acquired executable and its digest
 remains unchanged; links to other targets fail the audit.
 
