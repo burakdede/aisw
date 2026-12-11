@@ -99,6 +99,7 @@ fn assert_real_shell_hook_behavior(shell: &str) {
 
     let script = format!(
         r#"
+export AISW_SHELL=fish FISH_VERSION=parent-fixture
 eval "$(command aisw shell-hook {shell})"
 printf 'sentinel=%s\n' "${{AISW_SHELL_HOOK-__unset__}}"
 aisw use codex work >/dev/null
@@ -491,28 +492,48 @@ printf 'fixture switched\n'
 "#,
         );
         #[cfg(windows)]
-        fs::write(
-            env.bin_dir.join("aisw.cmd"),
-            r#"@echo off
- echo %*>>"%AISW_CALL_LOG%"
- if "%1"=="workspace" exit /b 31
- echo %* | %SystemRoot%\System32\findstr.exe /c:"--emit-env" >nul
- if not errorlevel 1 (
-   if "%AISW_SCENARIO%"=="export_failure" (
-     echo $env:ANTHROPIC_API_KEY = 'must-not-apply'
-     echo fixture activation refused 1>&2
-     exit /b 17
-   )
-   exit /b 0
- )
- if "%AISW_SCENARIO%"=="live_failure" (
-   echo fixture live activation refused 1>&2
-   exit /b 23
- )
- echo fixture switched
+        {
+            let source = env.dir.path().join("fixture.rs");
+            fs::write(
+                &source,
+                r#"
+use std::{env, fs::OpenOptions, io::Write, process::exit};
+fn main() {
+    let args: Vec<_> = env::args().skip(1).collect();
+    let mut log = OpenOptions::new().create(true).append(true)
+        .open(env::var("AISW_CALL_LOG").unwrap()).unwrap();
+    writeln!(log, "{}", args.join(" ")).unwrap();
+    if args[0] == "workspace" { exit(31); }
+    let scenario = env::var("AISW_SCENARIO").unwrap();
+    if args.iter().any(|arg| arg == "--emit-env") {
+        if scenario == "export_failure" {
+            println!("$env:ANTHROPIC_API_KEY = 'must-not-apply'");
+            eprintln!("fixture activation refused");
+            exit(17);
+        }
+        return;
+    }
+    if scenario == "live_failure" {
+        eprintln!("fixture live activation refused");
+        exit(23);
+    }
+    println!("fixture switched");
+}
 "#,
-        )
-        .unwrap();
+            )
+            .unwrap();
+            let output = Command::new("rustc")
+                .arg(&source)
+                .arg("-o")
+                .arg(env.bin_dir.join("aisw.exe"))
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
         let mut script = match shell {
             "fish" => format!(
                 "source '{}'\nset -gx ANTHROPIC_API_KEY foreign-fixture\naisw use claude work\nset result $status\nprintf 'result=%s\\nkey=%s\\n' $result $ANTHROPIC_API_KEY\n",

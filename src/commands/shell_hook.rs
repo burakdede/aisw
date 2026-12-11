@@ -5,6 +5,11 @@ use crate::cli::{Shell, ShellHookArgs};
 const BASH_ZSH_HOOK: &str = "\
 # Added by aisw - do not edit manually
 export AISW_SHELL_HOOK=1
+if [ -n \"${ZSH_VERSION-}\" ]; then
+  export AISW_SHELL=zsh
+else
+  export AISW_SHELL=bash
+fi
 __aisw_prompt_check() {
   if [ \"${PWD-}\" != \"${AISW_LAST_PWD-}\" ]; then
     AISW_LAST_PWD=\"$PWD\"

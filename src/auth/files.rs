@@ -236,8 +236,10 @@ pub(crate) fn unset_line(key: &str) -> String {
 }
 
 fn is_fish_shell() -> bool {
-    std::env::var("AISW_SHELL").as_deref() == Ok("fish")
-        || std::env::var_os("FISH_VERSION").is_some()
+    match std::env::var("AISW_SHELL") {
+        Ok(shell) => shell == "fish",
+        Err(_) => std::env::var_os("FISH_VERSION").is_some(),
+    }
 }
 
 fn powershell_single_quote(value: &str) -> String {
