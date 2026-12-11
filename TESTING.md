@@ -106,6 +106,16 @@ from AISW integration and provider acceptance, which remain separate gates.
 
 ## Gemini released-reader harness
 
+`gemini_package.mjs` acquires the frozen official npm archive and generates a
+lock using an exact package version in a credential-free npm environment.
+Before `npm ci`, the root URL/integrity must match the frozen release and every
+dependency must have registry provenance and SHA-512 integrity. Separate empty
+user/global npm configs prevent inherited registry credentials or settings.
+Lifecycle scripts and optional native add-ons are disabled. The report retains
+the archive SHA-256, dependency provenance, Node version and lock SHA-256; the
+temporary npm cache is removed. Dependencies are frozen for each run, so a new
+run can resolve different transitive versions and must record its own lock.
+
 `gemini_reader.mjs` discovers the actual settings and credential modules from
 the verified npm package's runtime entrypoint. It rejects missing/ambiguous
 bindings, oversized source and paths escaping the package. A temporary copy
