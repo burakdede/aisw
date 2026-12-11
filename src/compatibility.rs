@@ -24,10 +24,10 @@ struct Version(u64, u64, u64);
 
 pub fn baseline(tool: Tool) -> &'static str {
     match tool {
-        Tool::Claude => "v2.1.266",
-        Tool::Codex => "rust-v0.153.4",
-        Tool::Gemini => "v0.59.0",
-        Tool::Antigravity => "1.1.28",
+        Tool::Claude => "v2.1.346",
+        Tool::Codex => "rust-v0.177.1",
+        Tool::Gemini => "v0.73.0",
+        Tool::Antigravity => "1.5.29",
     }
 }
 
@@ -114,17 +114,17 @@ mod tests {
 
     #[test]
     fn advisories_distinguish_unverified_versions_from_outcomes() {
-        assert!(advisory(Tool::Claude, Some("claude 2.1.266")).is_none());
+        assert!(advisory(Tool::Claude, Some("claude 2.1.346")).is_none());
         for version in [
             None,
             Some("development"),
             Some("claude 1.0.0"),
             Some("claude 99.0.0"),
-            Some("claude 2.1.266-beta.1"),
+            Some("claude 2.1.346-beta.1"),
         ] {
             let message = advisory(Tool::Claude, version).unwrap();
             assert!(message.starts_with("Advisory: compatibility not yet verified"));
-            assert!(message.contains("last verified: v2.1.266"));
+            assert!(message.contains("last verified: v2.1.346"));
             assert!(!message.contains("completed"));
             assert!(!message.contains("incompatible"));
         }
@@ -133,10 +133,10 @@ mod tests {
     #[test]
     fn recognizes_each_audited_release() {
         for (tool, version) in [
-            (Tool::Claude, "claude 2.1.266"),
-            (Tool::Codex, "codex-cli 0.153.4"),
-            (Tool::Gemini, "gemini 0.59.0"),
-            (Tool::Antigravity, "agy 1.1.28"),
+            (Tool::Claude, "claude 2.1.346"),
+            (Tool::Codex, "codex-cli 0.177.1"),
+            (Tool::Gemini, "gemini 0.73.0"),
+            (Tool::Antigravity, "agy 1.5.29"),
         ] {
             assert_eq!(assess(tool, Some(version)), Status::Verified);
         }
@@ -149,7 +149,7 @@ mod tests {
             Status::OlderThanVerified
         );
         assert_eq!(
-            assess(Tool::Codex, Some("codex-cli 0.153.5")),
+            assess(Tool::Codex, Some("codex-cli 0.177.2")),
             Status::NewerThanVerified
         );
     }
@@ -166,15 +166,15 @@ mod tests {
     #[test]
     fn treats_prerelease_and_build_metadata_as_unknown() {
         assert_eq!(
-            assess(Tool::Codex, Some("codex-cli 0.153.4-beta.1")),
+            assess(Tool::Codex, Some("codex-cli 0.177.1-beta.1")),
             Status::Unknown
         );
         assert_eq!(
-            assess(Tool::Codex, Some("codex-cli 0.153.4+build.1")),
+            assess(Tool::Codex, Some("codex-cli 0.177.1+build.1")),
             Status::Unknown
         );
         assert_eq!(
-            assess(Tool::Codex, Some("codex-cli 0.153.4-beta.0.153.4")),
+            assess(Tool::Codex, Some("codex-cli 0.177.1-beta.0.177.1")),
             Status::Unknown
         );
     }

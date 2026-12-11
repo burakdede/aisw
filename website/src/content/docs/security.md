@@ -19,7 +19,7 @@ head:
     attrs:
       type: application/ld+json
     content: >-
-      {"@context":"https://schema.org","@graph":[{"@type":"TechArticle","name":"Security","headline":"Security","description":"How aisw stores and protects credentials  -  local-only storage, OS keyring integration, file permissions, transactional writes, and OAuth flow safety.","url":"https://burakdede.github.io/aisw/security/","inLanguage":"en","keywords":"aisw, claude code, codex cli, gemini cli, antigravity cli, account switching, profile manager, credential switching, multiple accounts, work personal accounts, ai coding agent, coding agent account switcher, coding agent profile switch, work personal client profiles, repo account guardrails, anthropic account manager, openai codex account, google gemini cli account, cli tooling, developer tool, security, reference","image":"https://burakdede.github.io/aisw/aisw-512.png","isPartOf":{"@type":"WebSite","name":"aisw Documentation","url":"https://burakdede.github.io/aisw/"},"about":{"@type":"SoftwareApplication","name":"aisw","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows","softwareVersion":"0.3.10","url":"https://github.com/burakdede/aisw","image":"https://burakdede.github.io/aisw/aisw-512.png"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentation","item":"https://burakdede.github.io/aisw/"},{"@type":"ListItem","position":2,"name":"Security","item":"https://burakdede.github.io/aisw/security/"}]}]}
+      {"@context":"https://schema.org","@graph":[{"@type":"TechArticle","name":"Security","headline":"Security","description":"How aisw stores and protects credentials  -  local-only storage, OS keyring integration, file permissions, transactional writes, and OAuth flow safety.","url":"https://burakdede.github.io/aisw/security/","inLanguage":"en","keywords":"aisw, claude code, codex cli, gemini cli, antigravity cli, account switching, profile manager, credential switching, multiple accounts, work personal accounts, ai coding agent, coding agent account switcher, coding agent profile switch, work personal client profiles, repo account guardrails, anthropic account manager, openai codex account, google gemini cli account, cli tooling, developer tool, security, reference","image":"https://burakdede.github.io/aisw/aisw-512.png","isPartOf":{"@type":"WebSite","name":"aisw Documentation","url":"https://burakdede.github.io/aisw/"},"about":{"@type":"SoftwareApplication","name":"aisw","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows","softwareVersion":"0.3.12","url":"https://github.com/burakdede/aisw","image":"https://burakdede.github.io/aisw/aisw-512.png"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentation","item":"https://burakdede.github.io/aisw/"},{"@type":"ListItem","position":2,"name":"Security","item":"https://burakdede.github.io/aisw/security/"}]}]}
 ---
 
 `aisw` manages authentication credentials for Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI. This page documents the security model, storage design, and the boundaries of what `aisw` does and does not do with those credentials.
@@ -43,13 +43,36 @@ The shell installer refuses to write through a symlinked install directory or
 binary destination. This prevents a stale `aisw` link from redirecting an
 upgrade outside the directory selected by `AISW_INSTALL_DIR`.
 
-For keyring-backed profiles, the sensitive credential bytes are stored in the OS keyring. The profile directory on disk contains a minimal reference or empty file; the actual secret lives in the keyring.
+For keyring-backed profiles, AISW's managed credential snapshot lives in the OS keyring. Tool metadata and configuration can remain in the profile directory. An upstream tool may still require a live credential file when launched; for example, Codex file storage uses `auth.json` under its `CODEX_HOME`. Managed storage and the upstream runtime store are separate boundaries.
+
+Activating an isolated Codex profile prepares a private `auth.json` in that profile's directory before emitting `CODEX_HOME`. This runtime copy is plaintext and can remain after Codex exits, including for AISW keyring-backed profiles. The managed keyring snapshot remains authoritative; keyring-backed backups capture that snapshot and exclude the runtime `auth.json`. If activation fails, AISW restores the previous runtime files and emits no shell changes. A managed keyring backend therefore does not promise disk-free Codex authentication.
+
+When `add --from-live --yes --credential-backend system-keyring` replaces a file-backed profile, AISW reads back the new managed keyring value before committing metadata. After activation succeeds, it removes known obsolete managed credential files for Claude, Codex and Antigravity, including an old Antigravity API-key file when importing OAuth. Gemini profiles are file-backed and do not have this migration path.
+
+Failed replacement preserves the previous managed profile. If final file cleanup fails, the replacement stays active and the command reports the residual plaintext instead of success; resolve the reported file error and repeat the import. Cleanup does not follow symlinks, remove unrelated settings, delete upstream live credentials (including Antigravity's fallback token file), or rewrite historical backups/exports. Existing file-backed backups still contain their original secrets; a new keyring-backed backup snapshots the managed keyring entry. Restoring a keyring-backed backup removes known managed plaintext from the destination, with rollback if the restore fails. File removal does not guarantee forensic erasure.
+
+Provider storage references, checked 2026-12-11: [Claude credential management](https://code.claude.com/docs/en/authentication#credential-management), [Codex credential storage](https://learn.chatgpt.com/docs/auth#credential-storage), [Antigravity authentication](https://antigravity.google/docs/install/?tab=cli). These describe upstream stores, not AISW's migration transaction.
+
+Claude API-key activation exports `ANTHROPIC_API_KEY` through the shell hook or evaluated `--emit-env`, without copying managed keyring secrets into another credential file or settings. Export output contains the key and child processes inherit it; do not log or publish it. AISW tracks an export's SHA-256 digest so an OAuth switch clears only an unmodified AISW-owned value. External keys and higher-priority token/provider variables are preserved and diagnosed.
 
 ### File permissions
 
 All files written to `~/.aisw/profiles/` are created with `0600` permissions: readable and writable only by the owning user. This applies to API keys, OAuth tokens, and any captured tool state files.
 
 `aisw status` reports a warning if any credential file under `~/.aisw/` has permissions broader than `0600`.
+
+Status, doctor and verify share the profile file classification below. On Unix, potential credential files must be `0600`. Unknown and nested files remain checked conservatively, including secondary secrets. Windows does not provide a POSIX mode check; doctor reports that limitation.
+
+| Tool/auth | Required root file for a file-backed profile |
+|---|---|
+| Claude | `.credentials.json` |
+| Codex | `auth.json` |
+| Gemini API key / OAuth | `.env` / `oauth_creds.json` |
+| Antigravity API key / OAuth | `api-key.json` / `keyring-secret.json` |
+
+Only Codex's known helper locks are excluded from credential mode checks: `tmp/arg0/codex-arg0*/.lock` and the corresponding `arg0-macos`, `arg0-linux`, and `arg0-windows` roots. Actual upstream releases create these runtime locks as `0644`; AISW neither changes nor deletes them. A `.lock` elsewhere remains checked. This exception does not exclude other files in those directories.
+
+A missing primary file cannot be made healthy by a runtime lock or an unknown private file. Unknown layouts remain diagnosed, directory/stat failures fail closed, and symlinks are not followed or counted as credential files. Profile path validation still rejects linked directory components. Native managed-secret health is checked separately; any regular files left in a keyring-backed profile still receive the same permission checks.
 
 Directories under `~/.aisw/` are created with `0700`.
 

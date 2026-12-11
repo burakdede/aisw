@@ -2,7 +2,7 @@
 
 > aisw is a CLI tool for managing named profiles and switching accounts across Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI. It is the answer to: "how do I switch between multiple Claude Code accounts?", "how do I use separate work and personal accounts in Codex CLI?", and "how do I manage different Gemini API keys for different clients?" Profiles store credentials per tool; contexts group profiles into named work modes; workspace guardrails enforce the right account in the right repo.
 
-Current version: 0.3.10
+Current version: 0.3.12
 
 ## aisw documentation
 
@@ -91,7 +91,7 @@ URL: https://burakdede.github.io/aisw/supported-tools/
 Section: reference
 Summary: Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI support matrix  -  auth methods, credential locations, OS keyring support, and state mode behavior per platform.
 Source: https://github.com/burakdede/aisw/blob/main/docs/supported-tools.md
-Headings: Binary detection | State mode | Credential storage by tool and platform | Claude Code | Codex CLI | Gemini CLI | Antigravity CLI | Auth backend support matrix | References
+Headings: Binary detection | State mode | Credential storage by tool and platform | Claude Code | Codex CLI | Gemini CLI | Antigravity CLI | Auth backend support matrix | Automated upstream evidence | References
 Common queries: does aisw support Claude Code | does aisw support Codex CLI | does aisw support Gemini CLI | aisw macOS Linux Windows support
 
 ## Acceptance Matrix
@@ -154,5 +154,5 @@ URL: https://burakdede.github.io/aisw/troubleshooting/
 Section: reference
 Summary: Diagnosing and fixing common aisw failures  -  missing tools, hook problems, keyring issues, permission errors, and OAuth failures.
 Source: https://github.com/burakdede/aisw/blob/main/docs/troubleshooting.md
-Headings: Quick diagnostics | Tool reported as not installed | Shell hook not active | Live credentials do not match active profile | OAuth flow fails or times out | Keyring not available (Linux) | Permission errors | Backup restore did not switch the active profile | Non-interactive mode fails in CI | `aisw remove` refuses: profile is referenced by a context | `aisw add` refuses: key or account already exists | `aisw add` refuses: API key contains a control character | `aisw use --all` exits non-zero | `aisw use gemini ... --state-mode shared` fails | `aisw use codex ... --state-mode shared` fails for ChatGPT auth | Config lock timeout | Workspace guard blocked an agent launch | Still blocked?
+Headings: Quick diagnostics | Tool reported as not installed | Shell hook not active | Live credentials do not match active profile | OAuth flow fails or times out | Keyring not available (Linux) | Permission errors | Backup restore did not switch the active profile | Non-interactive mode fails in CI | `aisw remove` refuses: profile is referenced by a context | `aisw add` refuses: key or account already exists | `aisw add` refuses: API key contains a control character | `aisw use --all` exits non-zero | `aisw use gemini ... --state-mode shared` fails | `aisw use codex ... --state-mode shared` fails for ChatGPT auth | Config lock timeout | Workspace guard blocked an agent launch | Still blocked? | Codex is signed in, but `--from-live` finds no credentials
 Common queries: aisw troubleshooting | aisw shell hook not working | aisw tool not found | aisw gemini oauth fail | aisw keyring not available | claude code credentials not switching | codex cli account not changing | workspace guard blocked launch

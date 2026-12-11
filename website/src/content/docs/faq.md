@@ -19,7 +19,7 @@ head:
     attrs:
       type: application/ld+json
     content: >-
-      {"@context":"https://schema.org","@graph":[{"@type":"TechArticle","name":"Frequently Asked Questions","headline":"Frequently Asked Questions","description":"Direct answers to common questions about switching Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI accounts with aisw.","url":"https://burakdede.github.io/aisw/faq/","inLanguage":"en","keywords":"aisw, claude code, codex cli, gemini cli, antigravity cli, account switching, profile manager, credential switching, multiple accounts, work personal accounts, ai coding agent, coding agent account switcher, coding agent profile switch, work personal client profiles, repo account guardrails, anthropic account manager, openai codex account, google gemini cli account, cli tooling, developer tool, frequently asked questions, overview","image":"https://burakdede.github.io/aisw/aisw-512.png","isPartOf":{"@type":"WebSite","name":"aisw Documentation","url":"https://burakdede.github.io/aisw/"},"about":{"@type":"SoftwareApplication","name":"aisw","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows","softwareVersion":"0.3.10","url":"https://github.com/burakdede/aisw","image":"https://burakdede.github.io/aisw/aisw-512.png"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentation","item":"https://burakdede.github.io/aisw/"},{"@type":"ListItem","position":2,"name":"Frequently Asked Questions","item":"https://burakdede.github.io/aisw/faq/"}]}]}
+      {"@context":"https://schema.org","@graph":[{"@type":"TechArticle","name":"Frequently Asked Questions","headline":"Frequently Asked Questions","description":"Direct answers to common questions about switching Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI accounts with aisw.","url":"https://burakdede.github.io/aisw/faq/","inLanguage":"en","keywords":"aisw, claude code, codex cli, gemini cli, antigravity cli, account switching, profile manager, credential switching, multiple accounts, work personal accounts, ai coding agent, coding agent account switcher, coding agent profile switch, work personal client profiles, repo account guardrails, anthropic account manager, openai codex account, google gemini cli account, cli tooling, developer tool, frequently asked questions, overview","image":"https://burakdede.github.io/aisw/aisw-512.png","isPartOf":{"@type":"WebSite","name":"aisw Documentation","url":"https://burakdede.github.io/aisw/"},"about":{"@type":"SoftwareApplication","name":"aisw","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows","softwareVersion":"0.3.12","url":"https://github.com/burakdede/aisw","image":"https://burakdede.github.io/aisw/aisw-512.png"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentation","item":"https://burakdede.github.io/aisw/"},{"@type":"ListItem","position":2,"name":"Frequently Asked Questions","item":"https://burakdede.github.io/aisw/faq/"}]}]}
 ---
 
 Short answers to the questions people ask before installing `aisw`. Each answer links to the detailed workflow or reference that explains the behavior in full.
@@ -65,16 +65,18 @@ aisw use codex client-a
 
 ## How do I switch between Gemini CLI accounts?
 
-Create one named profile per Gemini account and activate the profile before launching Gemini CLI:
+Use profiles for eligible enterprise Gemini sign-ins, API keys, or Vertex AI. Google ended Gemini CLI access for free, Google AI Pro, and Google AI Ultra individual sign-ins on June 18, 2026; use [Antigravity CLI](supported-tools.md#antigravity-cli) for those accounts. See the [official announcement](https://github.com/google-gemini/gemini-cli/discussions/28017).
+
+For two eligible enterprise accounts, save each login separately and activate the profile before launching Gemini CLI:
 
 ```sh
 aisw add gemini work
-aisw add gemini personal
+aisw add gemini client-acme
 aisw use gemini work
 gemini
 ```
 
-For API-key profiles, pass the key during `aisw add`. For an account already active in Gemini CLI, use `aisw add gemini <name> --from-live`. Start a new Gemini process after switching; see [Adding profiles](/aisw/adding-profiles/) and [Gemini CLI details](supported-tools.md#gemini-cli).
+For an API-key profile, set `GEMINI_API_KEY` and run `aisw add gemini work --from-env`. To capture an eligible account already active in Gemini CLI, use `aisw add gemini <name> --from-live`. Start a new Gemini process after switching; see [Adding profiles](/aisw/adding-profiles/) and [Gemini CLI details](supported-tools.md#gemini-cli).
 
 ## How do I use different Claude, Codex, and Gemini accounts for one client?
 

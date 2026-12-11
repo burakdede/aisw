@@ -24,6 +24,13 @@ Version drift alone does not establish incompatibility or block a command.
 Review [the versioned acceptance baseline](./acceptance-matrix.md)
 before relying on changed upstream auth/storage behavior.
 
+The refreshed baselines are Claude `v2.1.346`, Codex `rust-v0.177.1`,
+Gemini `v0.73.0` and Antigravity `1.5.29`. All passed real credential-reader
+and isolated switching probes on the five shipped targets. See the
+[versioned source and digest evidence](https://github.com/burakdede/aisw/blob/main/docs/compatibility/v0.3.12.json)
+and [complete baseline/latest report](https://github.com/burakdede/aisw/actions/runs/48864642261).
+Offline synthetic requests do not certify paid accounts or native-store access.
+
 ## Binary detection
 
 `aisw` resolves each tool from `PATH` and confirms it is present by running `<binary> --version`. If a binary is not found, `aisw status` reports it as missing and `aisw use` for that tool is blocked with an error.
