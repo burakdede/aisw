@@ -80,7 +80,7 @@ export function codexReportsKey(result, marker) {
       && line.includes(marker));
 }
 
-export async function probeCodex({ aiswBinary, agentBinary, root, execute, backend = 'file', legacyAiswBinary, homeOverride }) {
+export async function probeCodex({ aiswBinary, agentBinary, root, execute, backend = 'file', legacyAiswBinary, homeOverride, version }) {
   if (!['file', 'system-keyring'].includes(backend)) throw new Error('Unsupported managed backend');
   if (typeof execute !== 'function') throw new Error('A verified offline sandbox executor is required');
   const bin = join(root, 'bin');
@@ -109,6 +109,10 @@ export async function probeCodex({ aiswBinary, agentBinary, root, execute, backe
     return JSON.parse(result.stdout);
   };
   const state = json => json.result ?? json;
+  if (version) {
+    const installed = await execute(codex, ['--version'], options);
+    check('installed-exact-version', installed.code === 0 && installed.stdout.split(/\s+/).includes(version));
+  }
   await writeFile(join(home, '.codex/config.toml'), 'cli_auth_credentials_store = "file"\n');
   const sentinel = join(home, '.codex/runtime-sentinel');
   await writeFile(sentinel, 'preserve runtime');
@@ -125,8 +129,19 @@ export async function probeCodex({ aiswBinary, agentBinary, root, execute, backe
     const row = rows.find(item => item.tool === 'codex');
     check(`aisw-live-match-${name}`, row.active_profile === name && row.active_profile_applied === true);
   }
+  for (const name of ['a', 'b', 'a']) {
+    const exported = await execute(aisw, ['use', 'codex', name, '--state-mode', 'isolated', '--emit-env'], options);
+    const profile = join(root, 'aisw/profiles/codex', name);
+    check(`isolated-export-${name}`, exported.code === 0 && exported.stdout.includes(`export CODEX_HOME='${profile}'`));
+    env.CODEX_HOME = profile;
+    const actual = await execute(codex, ['login', 'status'], options);
+    check(`isolated-upstream-key-${name}`, codexReportsKey(actual, name.repeat(5)));
+    const status = state(await aiswCommand(['status', '--tool', 'codex']));
+    const row = (Array.isArray(status) ? status : status.tools).find(item => item.tool === 'codex');
+    check(`isolated-live-match-${name}`, row.active_profile === name && row.active_profile_applied === true);
+  }
   check('runtime-preserved', await readFile(sentinel, 'utf8') === 'preserve runtime');
-  const authPath = join(home, '.codex/auth.json');
+  const authPath = join(env.CODEX_HOME, 'auth.json');
   const oldAuth = await readFile(authPath);
   await mkdir(join(root, 'aisw/config.json.tmp'));
   const failed = await execute(aisw, ['use', 'codex', 'b', '--state-mode', 'shared', '--json'], options);

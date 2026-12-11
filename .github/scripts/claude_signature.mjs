@@ -46,14 +46,14 @@ export async function verifyClaudeManifest({ spec, manifest, signature, key, roo
     for (const [name, value] of [['key.asc', key], ['manifest.json', manifest], ['manifest.json.sig', signature]]) {
       await writeFile(join(home, name), value, { mode: 0o600, flag: 'wx' });
     }
-    const env = { HOME: home, GNUPGHOME: home, PATH: process.env.PATH, LC_ALL: 'C' };
+    const env = { HOME: home, GNUPGHOME: '.', PATH: process.env.PATH, LC_ALL: 'C' };
     if (process.platform === 'win32') {
       env.SystemRoot = process.env.SystemRoot;
       env.WINDIR = process.env.SystemRoot;
     }
-    const invoke = args => runProcess('gpg', ['--no-options', '--homedir', home, '--batch', '--no-tty', '--no-autostart', '--no-auto-key-retrieve', ...args],
+    const invoke = args => runProcess('gpg', ['--no-options', '--homedir', '.', '--batch', '--no-tty', '--no-autostart', '--no-auto-key-retrieve', ...args],
       { env, cwd: home, timeoutMs: 30_000, maxBytes: 65_536 });
-    const shown = await invoke(['--with-colons', '--import-options', 'show-only', '--import', join(home, 'key.asc')]);
+    const shown = await invoke(['--with-colons', '--import-options', 'show-only', '--import', 'key.asc']);
     const primary = [];
     let expectingPrimary = false;
     for (const row of shown.stdout.split(/\r?\n/)) {
@@ -70,10 +70,10 @@ export async function verifyClaudeManifest({ spec, manifest, signature, key, roo
           message: shown.stderr.split(home).join('<gpg-home>').slice(0, 1000) },
       });
     }
-    const keyring = join(home, 'release-key.gpg');
-    if ((await invoke(['--dearmor', '--output', keyring, join(home, 'key.asc')])).code !== 0) throw new Error('Claude signing key conversion failed');
+    const keyring = './release-key.gpg';
+    if ((await invoke(['--dearmor', '--output', keyring, 'key.asc'])).code !== 0) throw new Error('Claude signing key conversion failed');
     const verified = await invoke(['--no-default-keyring', '--keyring', keyring, '--status-fd', '1',
-      '--verify', join(home, 'manifest.json.sig'), join(home, 'manifest.json')]);
+      '--verify', 'manifest.json.sig', 'manifest.json']);
     const statuses = verified.stdout.split(/\r?\n/).filter(row => row.startsWith('[GNUPG:] ')).map(row => row.slice(9).split(' '));
     const valid = statuses.filter(row => row[0] === 'VALIDSIG');
     if (verified.code !== 0 || valid.length !== 1 || ![valid[0][1], valid[0].at(-1)].includes(fingerprint)
