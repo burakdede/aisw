@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -26,7 +26,7 @@ test('extraction selects one member and cleans partial oversized or missing outp
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-function fixture(store, { leak = false, wrongProfile = false } = {}) {
+function fixture(store, { leak = false, wrongProfile = false, runtimeLink = false } = {}) {
   const credentials = new Map();
   return async (binary, args, { env, input }) => {
     assert.equal(env.AISW_KEYRING_TEST_DIR, undefined);
@@ -43,6 +43,7 @@ function fixture(store, { leak = false, wrongProfile = false } = {}) {
       if (store === 'file') {
         await writeFile(join(root, 'auth.json'), JSON.stringify({ OPENAI_API_KEY: input.trim() }), { mode: 0o600 });
       } else if (leak) await writeFile(join(root, 'unexpected-secret'), input.trim());
+      if (runtimeLink) await symlink('config.toml', join(root, 'runtime-link')).catch(error => { if (error.code !== 'EEXIST') throw error; });
       return { code: 0, stdout: '', stderr: '' };
     }
     const key = credentials.get(root);
@@ -88,4 +89,17 @@ test('native storage experiment rejects silent wrong-profile selection and plain
       assert(!JSON.stringify(report).includes('sk-aaaaaaa'));
     } finally { await rm(root, { recursive: true, force: true }); }
   }
+});
+
+test('native scan failures preserve prior checks and still clean native logins', { skip: process.platform === 'win32' }, async () => {
+  const root = await mkdtemp(join(tmpdir(), 'aisw-storage-test-'));
+  try {
+    const report = await storageCandidate({ root, store: 'keyring', binary: 'fixture', execute: fixture('keyring', { runtimeLink: true }), session });
+    assert.equal(report.status, 'failed');
+    assert.equal(report.reason, 'runtime-symlink');
+    assert.equal(report.path, join('a', 'home', '.codex', 'runtime-link'));
+    assert(report.checks.some(check => check.name === 'login-a' && check.status === 'passed'));
+    assert(report.checks.some(check => check.name === 'logout-cleared-a' && check.status === 'passed'));
+    assert(!JSON.stringify(report).includes(root));
+  } finally { await rm(root, { recursive: true, force: true }); }
 });

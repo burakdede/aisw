@@ -3,7 +3,7 @@ import { createWriteStream } from 'node:fs';
 import { chmod, copyFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:net';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -100,14 +100,18 @@ export function offlineExecutor(root) {
   throw new Error('Unsupported disposable runner');
 }
 
-async function containsPlaintext(root, keys) {
+async function containsPlaintext(root, keys, base = root) {
   for (const item of await readdir(root, { withFileTypes: true })) {
     const path = join(root, item.name);
-    if (item.isSymbolicLink()) throw new Error('Unexpected credential-store symlink');
+    if (item.isSymbolicLink()) {
+      throw Object.assign(new Error('Unexpected credential-store symlink'), { reason: 'runtime-symlink', path: relative(base, path) });
+    }
     if (item.isDirectory()) {
-      if (await containsPlaintext(path, keys)) return true;
+      if (await containsPlaintext(path, keys, base)) return true;
     } else if (item.isFile()) {
-      if ((await stat(path)).size > 2_000_000) throw new Error('Unexpected credential-store file size');
+      if ((await stat(path)).size > 2_000_000) {
+        throw Object.assign(new Error('Unexpected credential-store file size'), { reason: 'runtime-file-size', path: relative(base, path) });
+      }
       const bytes = await readFile(path);
       if (keys.some(key => bytes.includes(Buffer.from(key)))) return true;
     }
@@ -153,14 +157,22 @@ export async function storageCandidate({ root, binary, store, execute, session }
       if (process.platform !== 'win32') check(`private-mode-${name}`, (metadata.mode & 0o777) === 0o600);
     }
   }
-  if (store === 'keyring') check('no-plaintext-in-runtime-roots', !await containsPlaintext(root, Object.values(keys)));
+  let auditFailure;
+  if (store === 'keyring') {
+    try { check('no-plaintext-in-runtime-roots', !await containsPlaintext(root, Object.values(keys))); }
+    catch (error) {
+      auditFailure = { reason: error.reason || 'runtime-scan-error', path: error.path,
+        errorCode: /^[A-Z_]{1,30}$/.test(error.code || '') ? error.code : undefined };
+      check('runtime-plaintext-scan', false);
+    }
+  }
   for (const name of ['a', 'b']) {
     check(`logout-${name}`, (await invoke(name, ['logout'])).code === 0);
     const result = await invoke(name, ['login', 'status']);
     check(`logout-cleared-${name}`, result.code !== 0 && /Not logged in/i.test(`${result.stdout}\n${result.stderr}`));
   }
   return { store, coverage: 'upstream-offline-storage', aiswAdapter: 'not-tested', providerSession: 'not-tested',
-    status: checks.some(check => check.status === 'failed') ? 'failed' : 'passed', checks };
+    status: checks.some(check => check.status === 'failed') ? 'failed' : 'passed', checks, ...auditFailure };
 }
 
 async function controls(root, execute) {
