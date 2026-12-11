@@ -132,6 +132,58 @@ fn native_store_interoperability_probe() {
     );
     stage("select-a");
     assert!(selected("aaaaa"), "Codex did not select A");
+    #[cfg(target_os = "macos")]
+    {
+        use security_framework::os::macos::keychain::SecKeychain;
+        stage("native-library-read");
+        let control = (|| {
+            let enabled = SecKeychain::user_interaction_allowed().map_err(|_| ())?;
+            let lock = enabled
+                .then(SecKeychain::disable_user_interaction)
+                .transpose()
+                .map_err(|_| ())?;
+            let result =
+                keyring::Entry::new(service, &account).and_then(|entry| entry.get_password());
+            drop(lock);
+            let outcome = match result {
+                Ok(value)
+                    if super::api_key_from_auth_bytes(value.as_bytes())
+                        .ok()
+                        .flatten()
+                        .as_deref()
+                        == Some(key_a) =>
+                {
+                    ("readable", None)
+                }
+                Ok(_) => ("wrong-value", None),
+                Err(keyring::Error::NoEntry) => ("no-entry", None),
+                Err(
+                    keyring::Error::PlatformFailure(error) | keyring::Error::NoStorageAccess(error),
+                ) => {
+                    let code = error
+                        .downcast_ref::<security_framework::base::Error>()
+                        .map(|error| error.code());
+                    (
+                        if code == Some(-25308) {
+                            "interaction-required"
+                        } else {
+                            "native-access-error"
+                        },
+                        code,
+                    )
+                }
+                Err(_) => ("native-access-error", None),
+            };
+            Ok::<_, ()>(outcome)
+        })()
+        .unwrap_or(("ui-control-unavailable", None));
+        std::fs::write(
+            root.join("interop-native-control"),
+            serde_json::to_vec(&serde_json::json!({"status":control.0,"osStatus":control.1}))
+                .unwrap(),
+        )
+        .expect("could not record native control");
+    }
     stage("snapshot-a");
     let snapshot = read().expect("AISW could not see Codex native entry A");
     assert!(!snapshot.is_empty(), "empty native snapshot");

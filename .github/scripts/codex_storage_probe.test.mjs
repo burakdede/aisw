@@ -28,6 +28,7 @@ test('interop orchestration invokes one exact test with isolated environment and
           assert.equal(await readFile(join(env.AISW_CODEX_INTEROP_ROOT, 'interop-marker'), 'utf8'), 'aisw-codex-native-interop-v1\n');
           if (outcome === 'timeout') {
             await writeFile(join(env.AISW_CODEX_INTEROP_ROOT, 'interop-stage'), 'snapshot-a');
+            await writeFile(join(env.AISW_CODEX_INTEROP_ROOT, 'interop-native-control'), JSON.stringify({ status: 'interaction-required', osStatus: -25308, raw: 'do-not-publish-native-value' }));
             throw new Error('Probe timed out');
           }
           return { code: outcome === 'failure' ? 101 : 0,
@@ -41,9 +42,11 @@ test('interop orchestration invokes one exact test with isolated environment and
       if (outcome === 'timeout') {
         assert.equal(report.reason, 'process-timeout');
         assert.equal(report.lastStage, 'snapshot-a');
+        assert.deepEqual(report.nativeReadControl, { status: 'interaction-required', osStatus: -25308 });
       }
       assert(!JSON.stringify(report).includes('synthetic'));
       assert(!JSON.stringify(report).includes('unexpected-raw-output'));
+      assert(!JSON.stringify(report).includes('do-not-publish-native-value'));
     }
   } finally { await rm(root, { recursive: true, force: true }); }
 });
