@@ -192,7 +192,20 @@ export async function resolveAgent(tool, requested, target, { json = fetchMetada
       }
       const digest = integrity(pin ? pin.integrity : `sha512:${manifest.sha512}`);
       const url = artifactUrl(manifest.url, 'storage.googleapis.com', `/antigravity-public/antigravity-cli/${resolved}-`);
-      return { ...base, version: resolved, sourceUrl: manifestUrl, sourceRevision: resolved, manifestUrl,
+      let sourceUrl = manifestUrl;
+      let sourceRevision = resolved;
+      if (pin) {
+        const object = new URL(url).pathname.slice('/antigravity-public/'.length);
+        const metadataUrl = `https://storage.googleapis.com/storage/v1/b/antigravity-public/o/${encodeURIComponent(object)}`;
+        if (pin.sourceUrl !== metadataUrl || !/^\d{1,20}$/.test(pin.generation || '') || !pin.integrity.startsWith('sha512:')
+            || pin.integrityOrigin !== 'locally-computed-after-generation-size-crc32c-and-official-https') {
+          throw new Error('Historical Antigravity pin is missing official generation provenance');
+        }
+        sourceUrl = metadataUrl;
+        sourceRevision = `gcs-generation:${pin.generation}`;
+      }
+      return { ...base, version: resolved, sourceUrl, sourceRevision, manifestUrl: pin ? undefined : manifestUrl,
+        ...(pin ? { generation: pin.generation, integrityOrigin: pin.integrityOrigin } : {}),
         integrity: digest, url, format: url.endsWith('.exe') ? 'binary' : 'tar' };
     }
     default: throw new Error('Unsupported agent');

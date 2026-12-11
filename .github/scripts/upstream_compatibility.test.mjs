@@ -168,13 +168,21 @@ test('artifact downloads verify bytes before publishing and remove failed partia
 
 test('historical Antigravity pins replay exact reviewed artifact metadata', async () => {
   const pin = { tool: 'antigravity', ...target, version: '1.1.0', integrity: `sha512:${sha512}`,
-    url: 'https://storage.googleapis.com/antigravity-public/antigravity-cli/1.1.0-123/linux/cli.tar.gz' };
+    url: 'https://storage.googleapis.com/antigravity-public/antigravity-cli/1.1.0-123/linux/cli.tar.gz',
+    sourceUrl: 'https://storage.googleapis.com/storage/v1/b/antigravity-public/o/antigravity-cli%2F1.1.0-123%2Flinux%2Fcli.tar.gz',
+    generation: '123456789', integrityOrigin: 'locally-computed-after-generation-size-crc32c-and-official-https' };
   const result = await resolveAgent('antigravity', '1.1.0', target, {
     json: async () => { throw new Error('must not fetch mutable latest metadata'); }, pins: [pin],
   });
   assert.equal(result.version, '1.1.0');
   assert.equal(result.url, pin.url);
+  assert.equal(result.sourceUrl, pin.sourceUrl);
+  assert.equal(result.sourceRevision, `gcs-generation:${pin.generation}`);
+  assert.equal(result.manifestUrl, undefined);
   await assert.rejects(resolveAgent('antigravity', '1.1.0', target, { pins: [{ ...pin, url: 'https://evil.test/payload' }] }), /artifact/i);
+  for (const change of [{ sourceUrl: 'https://example.com/manifest' }, { generation: undefined }, { integrityOrigin: 'official-signed-manifest' }]) {
+    await assert.rejects(resolveAgent('antigravity', '1.1.0', target, { pins: [{ ...pin, ...change }] }), /provenance/);
+  }
 });
 
 test('npm version provenance does not invent an unobserved Git tag', async () => {
@@ -183,4 +191,23 @@ test('npm version provenance does not invent an unobserved Git tag', async () =>
       tarball: 'https://registry.npmjs.org/@google/gemini-cli/-/gemini-cli-1.2.3.tgz' },
   }) });
   assert.equal(result.sourceRevision, 'npm:@google/gemini-cli@1.2.3');
+});
+
+test('recorded Antigravity baseline covers every release target with honest provenance', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const pins = JSON.parse(await readFile(new URL('./fixtures/antigravity_artifact_pins.json', import.meta.url), 'utf8'));
+  assert.deepEqual(pins.map(pin => `${pin.platform}-${pin.arch}`).sort(), ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-x64']);
+  for (const pin of pins) {
+    assert.equal(pin.metadata.generation, pin.generation);
+    assert.equal(Number(pin.metadata.size), pin.size);
+    assert.equal(pin.metadata.crc32c, pin.crc32c);
+    assert.equal(new URL(pin.url).pathname, `/antigravity-public/${pin.metadata.name}`);
+    assert.match(pin.sha256, /^[a-f\d]{64}$/);
+    const result = await resolveAgent('antigravity', '1.1.28', pin, {
+      pins, json: async () => { throw new Error('must not fetch mutable metadata for the baseline'); },
+    });
+    assert.equal(result.integrity, pin.integrity);
+    assert.equal(result.sourceUrl, pin.sourceUrl);
+    assert.equal(result.sourceRevision, `gcs-generation:${pin.generation}`);
+  }
 });

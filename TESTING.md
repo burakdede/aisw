@@ -104,6 +104,25 @@ is a failed experiment, not evidence that native authentication is broken.
 Inspect the individual checks and distinguish upstream storage capability
 from AISW integration and provider acceptance, which remain separate gates.
 
+## Historical Antigravity artifacts
+
+`fixtures/antigravity_artifact_pins.json` records the existing 1.1.28 baseline
+for all five release targets. The mutable updater manifest no longer serves
+that version. Official GCS object metadata confirms each artifact's exact
+name, generation, size and CRC32C. Initial downloads selected that generation,
+matched its size/CRC32C, then computed the recorded SHA-256/SHA-512. Future
+downloads must match the pinned SHA-512; the resolver reports the historical
+GCS source/generation instead of attributing it to today's updater manifest.
+
+CRC32C detects corruption; it is not a vendor signature. These pins preserve
+the observed official HTTPS artifacts and do not claim a recovered signed
+SHA-512 manifest. Both macOS binaries also passed an Apple-anchored signature
+requirement for Google's team `EQHXZ8M8AV`; ARM64 reports 1.1.28. Windows
+Authenticode, the other targets' execution and credential switching still
+need their platform probes. Artifact recovery alone never promotes a baseline.
+See Google's [object metadata](https://cloud.google.com/storage/docs/metadata)
+and the [official CLI installation](https://antigravity.google/docs/cli/tutorial).
+
 ## Claude signed acquisition
 
 `claude_signature.mjs` verifies the exact manifest bytes with GPG before
