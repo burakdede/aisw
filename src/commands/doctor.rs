@@ -209,15 +209,6 @@ pub fn check_profile_permissions(
 
     for (name, meta) in profiles {
         let check_name = format!("permissions/{}/{}", tool, name);
-        // Keyring-backed profiles don't have a credentials file to check.
-        if meta.credential_backend == CredentialBackend::SystemKeyring {
-            results.push(CheckResult::pass(
-                &check_name,
-                "keyring-backed (no file to check)".to_owned(),
-            ));
-            continue;
-        }
-
         let profile_dir = match profile_store.validated_profile_dir(tool, name) {
             Ok(path) => path,
             Err(error) => {
@@ -226,12 +217,12 @@ pub fn check_profile_permissions(
             }
         };
 
-        // Check every stored file rather than one hardcoded name per tool: the
-        // filename depends on the auth method (Gemini stores `.env` for API
-        // keys and `oauth_creds.json` for OAuth), so a fixed name reports a
-        // false "credentials file missing" failure for valid profiles.
-        let stored_files = match crate::auth::files::list_regular_files_recursive(&profile_dir) {
-            Ok(files) => files,
+        let inventory = match crate::auth::files::profile_file_inventory(
+            &profile_dir,
+            tool,
+            meta.auth_method,
+        ) {
+            Ok(inventory) => inventory,
             Err(e) => {
                 results.push(CheckResult::fail(
                     &check_name,
@@ -241,7 +232,22 @@ pub fn check_profile_permissions(
             }
         };
 
-        if stored_files.is_empty() {
+        if meta.credential_backend == CredentialBackend::SystemKeyring {
+            if inventory.permission_files.is_empty() {
+                results.push(CheckResult::pass(
+                    &check_name,
+                    "keyring-backed (no file to check)",
+                ));
+            } else {
+                results.push(profile_permission_check(
+                    &check_name,
+                    &inventory.permission_files,
+                ));
+            }
+            continue;
+        }
+
+        if !inventory.has_files {
             results.push(CheckResult::fail(
                 &check_name,
                 format!("no credential files stored in {}", profile_dir.display()),
@@ -249,7 +255,16 @@ pub fn check_profile_permissions(
             continue;
         }
 
-        results.push(profile_permission_check(&check_name, &stored_files));
+        let permissions = profile_permission_check(&check_name, &inventory.permission_files);
+        if !inventory.primary_present && permissions.status != CheckStatus::Fail {
+            results.push(CheckResult::warn(
+                &check_name,
+                "credential storage layout is unrecognized; inspect the profile before switching",
+            ));
+            continue;
+        }
+
+        results.push(permissions);
 
         let _ = home;
     }
@@ -640,6 +655,18 @@ mod tests {
 
     fn make_stores(dir: &Path) -> (ProfileStore, ConfigStore) {
         (ProfileStore::new(dir), ConfigStore::new(dir))
+    }
+
+    #[test]
+    fn permission_check_fails_when_a_file_disappears() {
+        let dir = tempdir().unwrap();
+        let file = crate::auth::files::RegularFile {
+            file_name: "auth.json".into(),
+            path: dir.path().join("auth.json"),
+        };
+        let result = profile_permission_check("permissions/codex/work", &[file]);
+        assert_eq!(result.status, CheckStatus::Fail);
+        assert!(result.detail.contains("could not stat"));
     }
 
     #[test]

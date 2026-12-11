@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
+use crate::config::AuthMethod;
 use crate::profile::ProfileStore;
 use crate::types::Tool;
 
@@ -10,6 +11,67 @@ use crate::types::Tool;
 pub struct RegularFile {
     pub file_name: OsString,
     pub path: PathBuf,
+}
+
+pub(crate) struct ProfileFileInventory {
+    pub permission_files: Vec<RegularFile>,
+    pub primary_present: bool,
+    pub has_files: bool,
+}
+
+pub(crate) fn profile_file_inventory(
+    dir: &Path,
+    tool: Tool,
+    auth_method: AuthMethod,
+) -> Result<ProfileFileInventory> {
+    let files = list_regular_files_recursive(dir)?;
+    let primary = match (tool, auth_method) {
+        (Tool::Claude, _) => ".credentials.json",
+        (Tool::Codex, _) => "auth.json",
+        (Tool::Gemini, AuthMethod::ApiKey) => ".env",
+        (Tool::Gemini, AuthMethod::OAuth) => "oauth_creds.json",
+        (Tool::Antigravity, AuthMethod::OAuth) => "keyring-secret.json",
+        (Tool::Antigravity, AuthMethod::ApiKey) => "api-key.json",
+    };
+    let primary_present = files.iter().any(|file| file.file_name == primary);
+    let has_files = !files.is_empty();
+    // Unknown files remain checked so secondary or future secrets are not hidden.
+    let permission_files = files
+        .into_iter()
+        .filter(|file| tool != Tool::Codex || !is_codex_helper_lock(Path::new(&file.file_name)))
+        .collect();
+    Ok(ProfileFileInventory {
+        permission_files,
+        primary_present,
+        has_files,
+    })
+}
+
+fn is_codex_helper_lock(path: &Path) -> bool {
+    if path.file_name() != Some(std::ffi::OsStr::new(".lock")) {
+        return false;
+    }
+    let Some(session) = path.parent() else {
+        return false;
+    };
+    if !session
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with("codex-arg0"))
+    {
+        return false;
+    }
+    let Some(namespace) = session.parent() else {
+        return false;
+    };
+    [
+        "tmp/arg0",
+        "tmp/arg0-macos",
+        "tmp/arg0-linux",
+        "tmp/arg0-windows",
+    ]
+    .iter()
+    .any(|root| namespace == Path::new(root))
 }
 
 pub fn cleanup_profile(profile_store: &ProfileStore, tool: Tool, name: &str) {
@@ -183,6 +245,55 @@ mod tests {
     use tempfile::tempdir;
 
     use super::*;
+
+    #[test]
+    fn profile_inventory_keeps_secondary_files_and_exact_runtime_boundaries() {
+        for (tool, method, primary) in [
+            (Tool::Claude, AuthMethod::OAuth, ".credentials.json"),
+            (Tool::Codex, AuthMethod::ApiKey, "auth.json"),
+            (Tool::Gemini, AuthMethod::ApiKey, ".env"),
+            (Tool::Gemini, AuthMethod::OAuth, "oauth_creds.json"),
+            (Tool::Antigravity, AuthMethod::ApiKey, "api-key.json"),
+            (Tool::Antigravity, AuthMethod::OAuth, "keyring-secret.json"),
+        ] {
+            let dir = tempdir().unwrap();
+            std::fs::write(dir.path().join(primary), b"{}").unwrap();
+            for name in [
+                "nested/auth.json",
+                "unknown-secret",
+                ".lock",
+                "tmp/arg0/codex-arg0fixture/.lock",
+            ] {
+                let path = dir.path().join(name);
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(path, b"").unwrap();
+            }
+            let inventory = profile_file_inventory(dir.path(), tool, method).unwrap();
+            assert!(inventory.primary_present);
+            assert!(inventory.has_files);
+            assert_eq!(
+                inventory.permission_files.len(),
+                if tool == Tool::Codex { 4 } else { 5 }
+            );
+        }
+        for path in [
+            ".lock",
+            "tmp/arg0/other/.lock",
+            "tmp/arg0-freebsd/codex-arg0fixture/.lock",
+            "nested/tmp/arg0/codex-arg0fixture/.lock",
+            "tmp/arg0/codex-arg0fixture/auth.json",
+        ] {
+            assert!(!is_codex_helper_lock(Path::new(path)));
+        }
+    }
+
+    #[test]
+    fn profile_inventory_reports_directory_read_failure() {
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("not-a-directory");
+        std::fs::write(&file, b"").unwrap();
+        assert!(profile_file_inventory(&file, Tool::Codex, AuthMethod::ApiKey).is_err());
+    }
 
     #[test]
     fn json_equal_matches_semantically_equivalent_json() {
