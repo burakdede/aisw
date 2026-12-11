@@ -24,10 +24,10 @@ struct Version(u64, u64, u64);
 
 pub fn baseline(tool: Tool) -> &'static str {
     match tool {
-        Tool::Claude => "v2.1.266",
-        Tool::Codex => "rust-v0.153.4",
-        Tool::Gemini => "v0.59.0",
-        Tool::Antigravity => "1.1.28",
+        Tool::Claude => "v2.1.346",
+        Tool::Codex => "rust-v0.177.1",
+        Tool::Gemini => "v0.73.0",
+        Tool::Antigravity => "1.5.29",
     }
 }
 
@@ -41,6 +41,17 @@ pub fn assess(tool: Tool, detected: Option<&str>) -> Status {
         std::cmp::Ordering::Equal => Status::Verified,
         std::cmp::Ordering::Greater => Status::NewerThanVerified,
     }
+}
+
+pub fn advisory(tool: Tool, detected: Option<&str>) -> Option<String> {
+    (assess(tool, detected) != Status::Verified).then(|| {
+        format!(
+            "Advisory: compatibility not yet verified for {} ({}); last verified: {}.",
+            tool.display_name(),
+            detected.unwrap_or("version unavailable"),
+            baseline(tool)
+        )
+    })
 }
 
 fn parse_version(raw: &str) -> Option<Version> {
@@ -66,7 +77,7 @@ fn parse_version(raw: &str) -> Option<Version> {
             .unwrap_or(raw.len());
         let suffix = &raw[end..];
         if suffix.starts_with('-') || suffix.starts_with('+') {
-            continue;
+            return None;
         }
         if suffix
             .chars()
@@ -102,12 +113,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn advisories_distinguish_unverified_versions_from_outcomes() {
+        assert!(advisory(Tool::Claude, Some("claude 2.1.346")).is_none());
+        for version in [
+            None,
+            Some("development"),
+            Some("claude 1.0.0"),
+            Some("claude 99.0.0"),
+            Some("claude 2.1.346-beta.1"),
+        ] {
+            let message = advisory(Tool::Claude, version).unwrap();
+            assert!(message.starts_with("Advisory: compatibility not yet verified"));
+            assert!(message.contains("last verified: v2.1.346"));
+            assert!(!message.contains("completed"));
+            assert!(!message.contains("incompatible"));
+        }
+    }
+
+    #[test]
     fn recognizes_each_audited_release() {
         for (tool, version) in [
-            (Tool::Claude, "claude 2.1.266"),
-            (Tool::Codex, "codex-cli 0.153.4"),
-            (Tool::Gemini, "gemini 0.59.0"),
-            (Tool::Antigravity, "agy 1.1.28"),
+            (Tool::Claude, "claude 2.1.346"),
+            (Tool::Codex, "codex-cli 0.177.1"),
+            (Tool::Gemini, "gemini 0.73.0"),
+            (Tool::Antigravity, "agy 1.5.29"),
         ] {
             assert_eq!(assess(tool, Some(version)), Status::Verified);
         }
@@ -120,7 +149,7 @@ mod tests {
             Status::OlderThanVerified
         );
         assert_eq!(
-            assess(Tool::Codex, Some("codex-cli 0.153.5")),
+            assess(Tool::Codex, Some("codex-cli 0.177.2")),
             Status::NewerThanVerified
         );
     }
@@ -137,11 +166,15 @@ mod tests {
     #[test]
     fn treats_prerelease_and_build_metadata_as_unknown() {
         assert_eq!(
-            assess(Tool::Codex, Some("codex-cli 0.153.4-beta.1")),
+            assess(Tool::Codex, Some("codex-cli 0.177.1-beta.1")),
             Status::Unknown
         );
         assert_eq!(
-            assess(Tool::Codex, Some("codex-cli 0.153.4+build.1")),
+            assess(Tool::Codex, Some("codex-cli 0.177.1+build.1")),
+            Status::Unknown
+        );
+        assert_eq!(
+            assess(Tool::Codex, Some("codex-cli 0.177.1-beta.0.177.1")),
             Status::Unknown
         );
     }

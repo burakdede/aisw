@@ -19,7 +19,7 @@ head:
     attrs:
       type: application/ld+json
     content: >-
-      {"@context":"https://schema.org","@graph":[{"@type":"TechArticle","name":"How It Works","headline":"How It Works","description":"Profile model, atomic credential switching, OS keyring integration, and per-tool implementation details for Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI.","url":"https://burakdede.github.io/aisw/how-it-works/","inLanguage":"en","keywords":"aisw, claude code, codex cli, gemini cli, antigravity cli, account switching, profile manager, credential switching, multiple accounts, work personal accounts, ai coding agent, coding agent account switcher, coding agent profile switch, work personal client profiles, repo account guardrails, anthropic account manager, openai codex account, google gemini cli account, cli tooling, developer tool, how it works, reference","image":"https://burakdede.github.io/aisw/aisw-512.png","isPartOf":{"@type":"WebSite","name":"aisw Documentation","url":"https://burakdede.github.io/aisw/"},"about":{"@type":"SoftwareApplication","name":"aisw","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows","softwareVersion":"0.3.10","url":"https://github.com/burakdede/aisw","image":"https://burakdede.github.io/aisw/aisw-512.png"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentation","item":"https://burakdede.github.io/aisw/"},{"@type":"ListItem","position":2,"name":"How It Works","item":"https://burakdede.github.io/aisw/how-it-works/"}]}]}
+      {"@context":"https://schema.org","@graph":[{"@type":"TechArticle","name":"How It Works","headline":"How It Works","description":"Profile model, atomic credential switching, OS keyring integration, and per-tool implementation details for Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI.","url":"https://burakdede.github.io/aisw/how-it-works/","inLanguage":"en","keywords":"aisw, claude code, codex cli, gemini cli, antigravity cli, account switching, profile manager, credential switching, multiple accounts, work personal accounts, ai coding agent, coding agent account switcher, coding agent profile switch, work personal client profiles, repo account guardrails, anthropic account manager, openai codex account, google gemini cli account, cli tooling, developer tool, how it works, reference","image":"https://burakdede.github.io/aisw/aisw-512.png","isPartOf":{"@type":"WebSite","name":"aisw Documentation","url":"https://burakdede.github.io/aisw/"},"about":{"@type":"SoftwareApplication","name":"aisw","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows","softwareVersion":"0.3.12","url":"https://github.com/burakdede/aisw","image":"https://burakdede.github.io/aisw/aisw-512.png"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentation","item":"https://burakdede.github.io/aisw/"},{"@type":"ListItem","position":2,"name":"How It Works","item":"https://burakdede.github.io/aisw/how-it-works/"}]}]}
 ---
 
 This page explains the design decisions behind `aisw`, how credentials are stored and applied, and the per-tool implementation details for Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI.
@@ -118,11 +118,13 @@ On Linux, if the Secret Service daemon is not available at runtime (e.g. headles
 - Interactive OAuth: spawns `claude auth login`. When Claude's install supports profile-owned auth, `aisw` points login at the profile `CLAUDE_CONFIG_DIR`, waits for a non-empty credential payload, and reads account metadata from that directory; otherwise it polls Claude's live credential file and Keychain for changes and captures the result there.
 
 **How `aisw use` applies credentials:**
-- Detects whether the live tool is reading from file or Keychain.
-- Writes the full credential payload to the appropriate location.
+- API keys: the shell hook or evaluated `--emit-env` exports `ANTHROPIC_API_KEY` from the saved profile, with either managed backend and state mode. Direct use records the selection but cannot update its parent shell; status and verify check the inherited environment. AISW's saved `apiKey` field remains readable but is not an upstream runtime format.
+- OAuth: detects whether the live tool reads file or Keychain and writes the full credential payload to that location.
 - Updates the `oauthAccount` field in `~/.claude.json` if the profile includes OAuth account metadata.
 - With `--state-mode isolated`: sets `CLAUDE_CONFIG_DIR` to the profile directory so Claude reads config, history, and extensions from a profile-specific location.
 - With `--state-mode shared`: unsets `CLAUDE_CONFIG_DIR` so Claude reads its standard config directory.
+
+An API-to-OAuth switch clears the API-key export only while it matches AISW's SHA-256 ownership marker. Externally replaced keys, bearer tokens and cloud-provider variables are preserved and diagnosed before emitting changes. Settings helpers, managed policy and Claude's interactive API-key approval can still affect upstream authentication; use `claude auth status` or `/status` to inspect Claude itself.
 
 **Important Claude limitation:** when Claude OAuth is backed by the legacy shared live Keychain entry, `CLAUDE_CONFIG_DIR` does not isolate the actual OAuth credential owner. `aisw` blocks isolated mode for that case before mutating live state and points the user to shared mode or API key / token-based alternatives. When Claude scopes auth by `CLAUDE_CONFIG_DIR`, isolated mode remains the durable path. This is an upstream storage limitation, not `aisw` corruption.
 
@@ -136,15 +138,16 @@ On Linux, if the Secret Service daemon is not available at runtime (e.g. headles
 - Config: `~/.codex/config.toml`
 
 **How `aisw` captures credentials:**
-- `--api-key` / `--from-env`: stores the key directly.
-- `--from-live`: reads `auth.json` or queries the live keyring entry using the account identifier Codex writes there. For ChatGPT-managed auth this is treated as a bootstrap import.
+- `--api-key` / `--from-env`: stores the key in Codex's `OPENAI_API_KEY` JSON field. Legacy AISW profiles using `token` remain readable; file-profile preparation and live API-key activation convert that field without changing the key or unrelated metadata.
+- `--from-live`: imports a readable `auth.json` snapshot from the selected `CODEX_HOME`. It does not query Codex's native keyring or recover process-local `ephemeral` credentials. For ChatGPT-managed auth this is a bootstrap import. When moving from native keyring storage, changing the setting alone does not export the login: authenticate again with file storage, or use interactive `aisw add codex <name>`.
 - Interactive OAuth: sets `CODEX_HOME` to the profile directory and spawns `codex` so the native device-auth flow writes directly into the profile. This is the durable ChatGPT-managed Codex path because refreshes remain tied to that profile-owned state.
 
 **How `aisw use` applies credentials:**
 - Sets `CODEX_HOME` to the profile directory in isolated mode.
 - For API-key profiles, shared mode can unset `CODEX_HOME` and keep the standard Codex directory.
 - For ChatGPT-managed auth, shared mode is intentionally blocked because Codex refreshes that session in place and the resulting refresh/session state is not safely shareable across multiple live owners.
-- For keyring-backed profiles, writes the profile credentials into the keyring account that Codex expects to find.
+- AISW-managed keyring snapshots are separate from Codex-native keyring entries. The current live-activation adapter writes Codex file storage; selecting a managed keyring backend does not make native keyring import available.
+- Before emitting an isolated `CODEX_HOME`, AISW prepares the selected profile's runtime `auth.json` and root-level file-storage setting, preserving other configuration. This applies to API keys and OAuth with either managed backend, independently of an inherited `CODEX_HOME`. Exports are buffered until activation metadata commits; failure restores the runtime files. The private plaintext runtime copy can persist after Codex exits and is excluded from keyring-backed backups.
 
 **State mode:** `CODEX_HOME` overrides where Codex reads its entire config and auth state. Isolated mode gives each profile a fully separate Codex environment and is the only supported durable mode for ChatGPT-managed Codex auth.
 

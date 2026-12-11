@@ -593,7 +593,7 @@ function buildHeroFrontmatter(doc, currentVersion) {
   if (doc.source !== 'index.md') {
     return '';
   }
-  return `template: splash\nhero:\n  title: "aisw"\n  tagline: "Account manager and switcher for Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI. Current release: v${currentVersion}."\n  actions:\n    - text: Quickstart\n      link: ${withBasePath('/quickstart/')}\n      variant: primary\n    - text: Commands\n      link: ${withBasePath('/commands/')}\n      variant: secondary\n    - text: Releases\n      link: https://github.com/burakdede/aisw/releases\n      variant: minimal\n`;
+  return `template: splash\nhero:\n  title: "aisw"\n  tagline: "Account manager and switcher for Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI. Documentation for v${currentVersion}."\n  actions:\n    - text: Quickstart\n      link: ${withBasePath('/quickstart/')}\n      variant: primary\n    - text: Commands\n      link: ${withBasePath('/commands/')}\n      variant: secondary\n    - text: Releases\n      link: https://github.com/burakdede/aisw/releases\n      variant: minimal\n`;
 }
 
 function injectVersionContext(doc, body, currentVersion) {

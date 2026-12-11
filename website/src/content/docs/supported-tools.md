@@ -19,7 +19,7 @@ head:
     attrs:
       type: application/ld+json
     content: >-
-      {"@context":"https://schema.org","@graph":[{"@type":"TechArticle","name":"Supported Tools","headline":"Supported Tools","description":"Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI support matrix  -  auth methods, credential locations, OS keyring support, and state mode behavior per platform.","url":"https://burakdede.github.io/aisw/supported-tools/","inLanguage":"en","keywords":"aisw, claude code, codex cli, gemini cli, antigravity cli, account switching, profile manager, credential switching, multiple accounts, work personal accounts, ai coding agent, coding agent account switcher, coding agent profile switch, work personal client profiles, repo account guardrails, anthropic account manager, openai codex account, google gemini cli account, cli tooling, developer tool, supported tools, reference","image":"https://burakdede.github.io/aisw/aisw-512.png","isPartOf":{"@type":"WebSite","name":"aisw Documentation","url":"https://burakdede.github.io/aisw/"},"about":{"@type":"SoftwareApplication","name":"aisw","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows","softwareVersion":"0.3.10","url":"https://github.com/burakdede/aisw","image":"https://burakdede.github.io/aisw/aisw-512.png"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentation","item":"https://burakdede.github.io/aisw/"},{"@type":"ListItem","position":2,"name":"Supported Tools","item":"https://burakdede.github.io/aisw/supported-tools/"}]}]}
+      {"@context":"https://schema.org","@graph":[{"@type":"TechArticle","name":"Supported Tools","headline":"Supported Tools","description":"Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI support matrix  -  auth methods, credential locations, OS keyring support, and state mode behavior per platform.","url":"https://burakdede.github.io/aisw/supported-tools/","inLanguage":"en","keywords":"aisw, claude code, codex cli, gemini cli, antigravity cli, account switching, profile manager, credential switching, multiple accounts, work personal accounts, ai coding agent, coding agent account switcher, coding agent profile switch, work personal client profiles, repo account guardrails, anthropic account manager, openai codex account, google gemini cli account, cli tooling, developer tool, supported tools, reference","image":"https://burakdede.github.io/aisw/aisw-512.png","isPartOf":{"@type":"WebSite","name":"aisw Documentation","url":"https://burakdede.github.io/aisw/"},"about":{"@type":"SoftwareApplication","name":"aisw","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows","softwareVersion":"0.3.12","url":"https://github.com/burakdede/aisw","image":"https://burakdede.github.io/aisw/aisw-512.png"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentation","item":"https://burakdede.github.io/aisw/"},{"@type":"ListItem","position":2,"name":"Supported Tools","item":"https://burakdede.github.io/aisw/supported-tools/"}]}]}
 ---
 
 `aisw` supports four AI coding agent CLIs:
@@ -35,9 +35,18 @@ The colored marks identify the upstream products; the links point to their
 official product or project pages.
 
 `aisw status` reports whether the detected release matches the audited
-compatibility baseline. A non-verified release is a warning, not an automatic
-block; review [the versioned acceptance baseline](/aisw/acceptance-matrix/)
+compatibility baseline. An unverified release gets a labeled advisory;
+successful credential operations still report their actual completion.
+Version drift alone does not establish incompatibility or block a command.
+Review [the versioned acceptance baseline](/aisw/acceptance-matrix/)
 before relying on changed upstream auth/storage behavior.
+
+The refreshed baselines are Claude `v2.1.346`, Codex `rust-v0.177.1`,
+Gemini `v0.73.0` and Antigravity `1.5.29`. All passed real credential-reader
+and isolated switching probes on the five shipped targets. See the
+[versioned source and digest evidence](https://github.com/burakdede/aisw/blob/main/docs/compatibility/v0.3.12.json)
+and [complete baseline/latest report](https://github.com/burakdede/aisw/actions/runs/48864642261).
+Offline synthetic requests do not certify paid accounts or native-store access.
 
 ## Binary detection
 
@@ -77,11 +86,13 @@ OAuth account metadata (display name, organization) is stored in `~/.claude.json
 Claude Code also stores MCP OAuth tokens in the credentials payload. `aisw` preserves the full credential payload including `mcpOAuth` keys when writing to any backend.
 
 Supported Claude auth models in `aisw`:
-- Durable: API-key profiles.
+- Durable: API-key profiles through the shell hook or evaluated `--emit-env`, which supplies `ANTHROPIC_API_KEY`. Direct use alone cannot change the parent shell. This applies to file and managed-keyring profiles in both state modes.
 - Durable: file-backed OAuth where the live credential file follows `CLAUDE_CONFIG_DIR`.
 - Durable: OAuth installs whose keychain credential is scoped by `CLAUDE_CONFIG_DIR`.
 - Supported but not isolated: OAuth profiles backed by Claude's legacy shared live Keychain credential.
 - Caution: if Claude's keychain behavior cannot be determined, `aisw` warns that isolated switching may not be durable on that install.
+
+Claude does not consume AISW's saved `apiKey` field as file authentication. AISW keeps that managed format for existing profiles and exports the supported environment variable instead of creating another plaintext credential file. Exports contain secrets and reach child processes. API-to-OAuth switching clears an unmodified AISW-owned export; externally supplied keys and overriding auth/provider variables must be removed explicitly. Managed settings, API-key helpers and interactive key approval remain upstream controls.
 
 ### Codex CLI
 
@@ -102,6 +113,8 @@ Supported Codex auth models in `aisw`:
 - Unsupported: shared-mode ChatGPT auth switching for ChatGPT-managed refresh-token auth.
 
 Codex supports native `file`, `keyring`, `auto`, and `ephemeral` storage. aisw imports readable `auth.json` and uses upstream file storage for its supported profiles. A managed aisw profile may keep its own secret in the system keyring, but that is separate from Codex's native keyring. Native keyring-only and ephemeral sessions are not imported; `auto` is importable only when it has produced the file fallback.
+
+Isolated activation prepares the selected profile's private runtime `auth.json` before exporting `CODEX_HOME`, including for managed keyring profiles. This plaintext runtime copy can persist after Codex exits. Keyring-backed backups retain the managed keyring snapshot rather than copying the runtime credential file.
 
 ### Gemini CLI
 
@@ -127,6 +140,7 @@ API key profiles store a `.env` file containing `GEMINI_API_KEY=<key>`. Switchin
 
 - Live auth: OS-native keyring entry (`service=gemini`, `account=antigravity`) as observed in upstream issue reports and docs-aligned behavior.
 - Native transport: macOS Go envelopes, Windows `gemini:antigravity` with raw UTF-8, and Linux login/default Secret Service collection with service/username attributes. aisw-managed keyring entries use a separate storage contract.
+- Token-file fallback: when the Go keyring cannot be reached (for example headless Linux without a default Secret Service collection), `agy` stores its OAuth token in `~/.gemini/antigravity-cli/antigravity-oauth-token` and reads it whenever loading from the keyring fails. aisw follows the same order: a keyring entry wins; otherwise `--from-live`, `init`, and `status` read the token file. Switching always writes the keyring and also updates the token file when it exists, so `agy` cannot fall back to a stale account; aisw never creates that file itself.
 - Provider selection: `modelProvider` in `~/.gemini/antigravity-cli/settings.json`; other config/runtime files remain shared.
 - `--from-live`: captures the current live keyring-backed session without copying global configuration or runtime files.
 - Interactive OAuth: launches `agy`, captures the resulting live keyring session, and restores the prior live state unless `--set-active` is requested.
@@ -149,6 +163,22 @@ API key profiles store a `.env` file containing `GEMINI_API_KEY=<key>`. Switchin
 | Antigravity CLI | API-key profile via `GEMINI_API_KEY` | Supported | Supported with `--emit-env` or shell hook | Stores the key using the selected profile backend and selects the Gemini API-key provider |
 
 **Fail-closed** means `aisw` refuses the operation rather than guessing. For example, Codex keyring-only or ephemeral auth is diagnosed rather than synthesized into an importable profile.
+
+## Automated upstream evidence
+
+The upstream compatibility workflow freezes the audited baseline and official
+latest stable artifacts, then runs the actual AISW release binary against their
+credential readers on Linux x64/ARM64, macOS Intel/ARM64 and Windows x64. Reports
+include source revisions, artifact integrity/SHA-256, exact candidate commit,
+per-case checks and explicit limitations. Missing evidence fails validation;
+passing `--version` alone cannot promote a baseline.
+
+The daily, manual and reusable release gate retains sanitized evidence for 90
+days and reports drift without changing baseline constants. Synthetic offline
+and loopback tests establish credential selection, switching and rollback;
+paid provider accounts and real native-store canaries remain separate. See
+[the testing strategy](https://github.com/burakdede/aisw/blob/main/TESTING.md#frozen-upstream-compatibility-gate)
+for reproduction and report details.
 
 `aisw add --credential-backend ...` sets the managed profile backend only. It does not force the upstream CLI's live auth backend.
 

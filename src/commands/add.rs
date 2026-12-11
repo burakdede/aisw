@@ -1305,6 +1305,7 @@ fn finalize_from_live(
         output::print_effect(warning);
     }
     output::print_blank_line();
+    print_compatibility_advisory(tool);
     output::print_next_step(output::next_step_after_add(tool, &args.profile_name, true));
     Ok(())
 }
@@ -1403,11 +1404,20 @@ fn print_add_summary(
         output::print_effect(warning);
     }
     output::print_blank_line();
+    print_compatibility_advisory(args.tool);
     output::print_next_step(output::next_step_after_add(
         args.tool,
         &args.profile_name,
         args.set_active,
     ));
+}
+
+fn print_compatibility_advisory(tool: Tool) {
+    if let Some(detected) = tool_detection::detect(tool) {
+        if let Some(advisory) = crate::compatibility::advisory(tool, detected.version.as_deref()) {
+            output::print_info(advisory);
+        }
+    }
 }
 
 fn emit_add_result(

@@ -607,11 +607,11 @@ fn print_text(statuses: &[ToolStatus], context_status: Option<&DerivedContextSta
         if let Some(compatibility) = s.binary_compatibility.as_deref() {
             output::print_kv("Compatibility", compatibility);
             if compatibility != "verified" {
-                output::print_warning(format!(
-                    "installed {} is outside the audited baseline {}",
-                    s.tool.display_name(),
-                    s.compatibility_baseline
-                ));
+                if let Some(advisory) =
+                    crate::compatibility::advisory(s.tool, s.binary_version.as_deref())
+                {
+                    output::print_info(advisory);
+                }
             }
         }
         output::print_kv(

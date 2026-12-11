@@ -18,9 +18,18 @@ The colored marks identify the upstream products; the links point to their
 official product or project pages.
 
 `aisw status` reports whether the detected release matches the audited
-compatibility baseline. A non-verified release is a warning, not an automatic
-block; review [the versioned acceptance baseline](./acceptance-matrix.md)
+compatibility baseline. An unverified release gets a labeled advisory;
+successful credential operations still report their actual completion.
+Version drift alone does not establish incompatibility or block a command.
+Review [the versioned acceptance baseline](./acceptance-matrix.md)
 before relying on changed upstream auth/storage behavior.
+
+The refreshed baselines are Claude `v2.1.346`, Codex `rust-v0.177.1`,
+Gemini `v0.73.0` and Antigravity `1.5.29`. All passed real credential-reader
+and isolated switching probes on the five shipped targets. See the
+[versioned source and digest evidence](https://github.com/burakdede/aisw/blob/main/docs/compatibility/v0.3.12.json)
+and [complete baseline/latest report](https://github.com/burakdede/aisw/actions/runs/48864642261).
+Offline synthetic requests do not certify paid accounts or native-store access.
 
 ## Binary detection
 

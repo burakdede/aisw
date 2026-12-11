@@ -69,26 +69,22 @@ pub fn check_tool_binary(tool: Tool, path_var: &std::ffi::OsStr) -> CheckResult 
     let name = format!("tool/{}", tool);
     match crate::tool_detection::detect_at_path(tool, path_var) {
         Some(detected) => {
-            let detail = match detected.version {
-                Some(v) => {
-                    let compatibility = crate::compatibility::assess(tool, Some(&v));
-                    let detail = format!(
-                        "{} found ({}) — baseline {}",
-                        detected.binary_path.display(),
-                        v,
+            let version = detected.version.as_deref();
+            let detail = format!(
+                "{} found ({})",
+                detected.binary_path.display(),
+                version.unwrap_or("version unavailable")
+            );
+            match crate::compatibility::advisory(tool, version) {
+                Some(advisory) => CheckResult::warn(name, format!("{detail}; {advisory}")),
+                None => CheckResult::pass(
+                    name,
+                    format!(
+                        "{detail} — baseline {}",
                         crate::compatibility::baseline(tool)
-                    );
-                    return match compatibility {
-                        crate::compatibility::Status::Verified => CheckResult::pass(name, detail),
-                        _ => CheckResult::warn(
-                            name,
-                            format!("{detail}; compatibility is {}", compatibility.as_str()),
-                        ),
-                    };
-                }
-                None => format!("{} found", detected.binary_path.display()),
-            };
-            CheckResult::pass(name, detail)
+                    ),
+                ),
+            }
         }
         None => CheckResult::fail(
             name,
@@ -473,7 +469,7 @@ mod tests {
         // Put a dummy executable named "claude" on a temp PATH.
         let dir = tempdir().unwrap();
         let bin = dir.path().join("claude");
-        fs::write(&bin, "#!/bin/sh\necho 'claude 2.1.266'").unwrap();
+        fs::write(&bin, "#!/bin/sh\necho 'claude 2.1.346'").unwrap();
         fs::set_permissions(&bin, fs::Permissions::from_mode(0o755)).unwrap();
 
         let path = std::ffi::OsString::from(dir.path());
@@ -492,7 +488,9 @@ mod tests {
 
         let result = check_tool_binary(Tool::Claude, dir.path().as_os_str());
         assert_eq!(result.status, CheckStatus::Warn);
-        assert!(result.detail.contains("newer_than_verified"));
+        assert!(result
+            .detail
+            .contains("Advisory: compatibility not yet verified"));
     }
 
     #[test]

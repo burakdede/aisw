@@ -110,19 +110,19 @@ fn acceptance_matrix_records_current_versioned_agent_baseline() {
         "acceptance matrix should include a versioned compatibility section"
     );
     assert!(
-        matrix.contains("verified on 2026-09-09"),
+        matrix.contains("verified on 2026-12-11"),
         "versioned compatibility baseline should record its verification date"
     );
     assert!(
-        matrix.contains("against `aisw` `0.3.8` at commit `03b3003`"),
+        matrix.contains("against the v0.3.12 candidate at commit `4a018c1`"),
         "versioned compatibility baseline should identify the aisw baseline"
     );
 
     for expected in [
-        ("Claude Code", "v2.1.266"),
-        ("Codex CLI", "rust-v0.153.4"),
-        ("Gemini CLI", "v0.59.0"),
-        ("Antigravity CLI", "1.1.28"),
+        ("Claude Code", "v2.1.346"),
+        ("Codex CLI", "rust-v0.177.1"),
+        ("Gemini CLI", "v0.73.0"),
+        ("Antigravity CLI", "1.5.29"),
     ] {
         let row_marker = format!("| {} | `{}` |", expected.0, expected.1);
         assert!(

@@ -2,7 +2,14 @@
 
 ## Unreleased
 
+## 0.3.12 - 2026-12-11
+
 ### Added
+
+- Daily, manual and reusable upstream compatibility validation across Linux
+  x64/ARM64, macOS Intel/ARM64 and Windows x64, with frozen baseline/latest
+  artifacts, real credential readers, synthetic model conversations and
+  retained evidence. Drift reports do not promote baselines automatically.
 
 - `aisw status` and `aisw doctor` now identify agent releases outside the
   audited compatibility baseline without exposing credentials or blocking
@@ -15,12 +22,39 @@
 
 ### Security
 
+- Secure-profile overwrite verifies the new keyring snapshot before activation
+  and removes obsolete managed plaintext afterward, preserving unrelated live
+  state and historical backups. Cleanup failures report residual plaintext.
+- Keyring-backed Codex backups exclude the private plaintext runtime cache and
+  snapshot the authoritative managed secret instead. Runtime `auth.json` can
+  persist after Codex exits; managed storage does not imply disk-free runtime auth.
+
 - Rejected API keys containing control characters. Gemini stores keys as `GEMINI_API_KEY=<key>` in a `.env` file the CLI sources, so a key containing a newline injected additional environment variables (for example `GOOGLE_CLOUD_PROJECT`) into that file. The same rule now applies to Claude and Codex.
 - Hardened profile file handling against path traversal, and switched the symlink guard to `symlink_metadata` so a dangling symlink can no longer redirect a credential write to its target.
 - `uninstall --remove-data` now purges the system-keyring secrets it created instead of stranding them, and refuses to run when `AISW_HOME` is the user's home directory.
 - Unit tests no longer resolve tool binaries from the developer's real `PATH`. Detection spawns whatever it finds to read `--version`, and running the real `claude`/`codex`/`gemini` CLIs from the test suite could rotate and invalidate live OAuth tokens.
 
 ### Fixed
+
+- Successful add/import output separates completion from labeled compatibility
+  advice. Unverified or unavailable versions remain advisory; failed operations
+  retain their failures. JSON/progress field names and status spellings are unchanged.
+- Interactive `init --no-shell-hook` now honors the requested opt-out while
+  retaining credential import and normal default/idempotent installation.
+- Remediation commands use accepted AISW tool names, including `antigravity`;
+  the installed executable and machine identifier remain `agy`.
+- Codex API profiles use `OPENAI_API_KEY` at the upstream file boundary while
+  preserving legacy `token` profiles and OAuth bytes. Isolated activation
+  prepares runtime credentials before exporting the selected `CODEX_HOME`.
+- Failed single, bulk and context activation emits no shell changes and restores
+  runtime files, including inherited/external Codex roots.
+- Claude API profiles supply the documented `ANTHROPIC_API_KEY` through the shell
+  hook or evaluated exports instead of an ignored live credential field. Status
+  checks the inherited environment. OAuth switching clears only an unchanged
+  AISW-owned export and preserves external credentials with a diagnostic.
+- Permission checks exempt only known Codex helper locks; credentials remain
+  private and unknown layouts remain explicit. Codex import docs now describe
+  readable file snapshots rather than claiming native-keyring import.
 
 - Antigravity `--from-live`, `init`, `status`, and `use` now work on hosts
   where `agy` falls back to `~/.gemini/antigravity-cli/antigravity-oauth-token`

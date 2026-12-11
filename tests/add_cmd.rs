@@ -2,6 +2,44 @@
 mod common;
 
 #[test]
+fn successful_import_separates_completion_from_compatibility_advice() {
+    let env = common::TestEnv::new();
+    env.add_fake_tool("codex", "codex-cli 99.0.0");
+    let live = env.fake_home.join(".codex");
+    std::fs::create_dir_all(&live).unwrap();
+    std::fs::write(
+        live.join("auth.json"),
+        br#"{"OPENAI_API_KEY":"sk-synthetic-advisory-fixture"}"#,
+    )
+    .unwrap();
+    let output = env
+        .cmd()
+        .args(["add", "codex", "work", "--from-live"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let text = String::from_utf8(output.stdout).unwrap();
+    let stored = text.find("Profile credentials stored in aisw.").unwrap();
+    let advisory = text
+        .find("Advisory: compatibility not yet verified")
+        .unwrap();
+    assert!(stored < advisory);
+    assert!(text.contains("codex-cli 99.0.0"));
+    assert!(!text.contains("outside the audited baseline"));
+
+    std::fs::write(live.join("auth.json"), b"invalid-json").unwrap();
+    let output = env
+        .cmd()
+        .args(["add", "codex", "broken", "--from-live"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(!text.contains("Added profile"));
+    assert!(!text.contains("Advisory:"));
+}
+
+#[test]
 fn add_antigravity_next_step_uses_the_cli_tool_name() {
     let env = common::TestEnv::new();
     env.add_fake_tool("agy", "agy 1.5.29");
