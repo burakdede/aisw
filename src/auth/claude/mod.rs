@@ -100,6 +100,9 @@ pub use api_key::{
     add_api_key, add_api_key_with_backend, read_api_key, read_api_key_with_backend,
     validate_api_key,
 };
+pub(crate) use api_key::{
+    api_key_environment_matches, credential_env_lines, oauth_environment_is_clear,
+};
 pub use keychain::ClaudeKeychainScheme;
 pub use keychain::{
     current_keychain_scheme as current_claude_keychain_scheme,

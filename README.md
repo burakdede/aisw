@@ -93,6 +93,10 @@ aisw context use work
 aisw status
 ```
 
+Claude API-key profiles require the shell hook or evaluated `--emit-env` so
+`ANTHROPIC_API_KEY` reaches Claude. Direct use selects the profile but cannot
+change its parent shell; `aisw status` reports whether that key is present.
+
 Antigravity switches its keyring credential and authentication provider while
 preserving preferences, global integrations, and runtime files. Gemini switching
 preserves Antigravity's directories under their shared `~/.gemini` parent.

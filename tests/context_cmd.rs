@@ -297,6 +297,13 @@ fn context_use_shared_emit_env_applies_shared_mode_only_to_supported_tools() {
 fn context_use_writes_live_files_and_updates_active_profiles() {
     let env = TestEnv::new();
     setup_profiles(&env);
+    aisw::config::ConfigStore::new(&env.aisw_home)
+        .remove_profile(aisw::types::Tool::Claude, "acme-claude")
+        .unwrap();
+    aisw::profile::ProfileStore::new(&env.aisw_home)
+        .delete(aisw::types::Tool::Claude, "acme-claude")
+        .unwrap();
+    common::add_claude_oauth_profile(&env, "acme-claude", "synthetic-context-access");
 
     env.cmd()
         .args([
@@ -444,26 +451,8 @@ fn failed_context_use_rolls_back_live_state_and_active_profiles() {
     env.add_fake_tool("claude", "claude 2.3.0");
     env.add_fake_tool("codex", "codex 1.0.0");
 
-    env.cmd()
-        .args([
-            "add",
-            "claude",
-            "personal",
-            "--api-key",
-            VALID_CLAUDE_KEY_ALT,
-        ])
-        .assert()
-        .success();
-    env.cmd()
-        .args([
-            "add",
-            "claude",
-            "acme-claude",
-            "--api-key",
-            VALID_CLAUDE_KEY,
-        ])
-        .assert()
-        .success();
+    common::add_claude_oauth_profile(&env, "personal", VALID_CLAUDE_KEY_ALT);
+    common::add_claude_oauth_profile(&env, "acme-claude", VALID_CLAUDE_KEY);
     env.cmd()
         .args([
             "add",

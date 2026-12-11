@@ -141,7 +141,12 @@ fn tool_verification(tool: &status::ToolStatus) -> ToolVerification {
         VerifyStatus::Fail
     } else if tool.active_profile_applied == Some(false) {
         issues.push("live tool credentials do not match the recorded active profile".to_owned());
-        if tool.antigravity_auth_classification.as_deref() == Some("api_key_environment") {
+        if tool.tool == Tool::Claude && tool.auth_method.as_deref() == Some("api_key") {
+            remediation.push(format!(
+                "Run 'aisw use claude {} --emit-env' through the aisw shell hook so ANTHROPIC_API_KEY reaches Claude; remove overriding token/provider variables first",
+                tool.active_profile.as_deref().unwrap_or("<profile>")
+            ));
+        } else if tool.antigravity_auth_classification.as_deref() == Some("api_key_environment") {
             remediation.push(format!(
                 "Run 'aisw use {} {} --emit-env' through the aisw shell hook so GEMINI_API_KEY reaches agy",
                 tool.tool.cli_name(),

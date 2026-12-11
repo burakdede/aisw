@@ -343,13 +343,10 @@ fn use_claude_keychain_writes_secret_to_keychain() {
     add_fake_security_tool(&env);
     add_fake_tool_versions(&env);
 
-    env.cmd()
-        .args(["add", "claude", "work", "--api-key", "sk-ant-api03-AAAA"])
-        .assert()
-        .success();
+    common::add_claude_oauth_profile(&env, "work", "sk-ant-api03-AAAA");
 
     secure_cmd_for_tool(&env, "claude")
-        .args(["use", "claude", "work"])
+        .args(["use", "claude", "work", "--state-mode", "shared"])
         .assert()
         .success();
 
@@ -377,23 +374,11 @@ fn use_claude_keychain_switches_between_profiles() {
     add_fake_security_tool(&env);
     add_fake_tool_versions(&env);
 
-    env.cmd()
-        .args(["add", "claude", "work", "--api-key", "sk-ant-api03-AAAA"])
-        .assert()
-        .success();
-    env.cmd()
-        .args([
-            "add",
-            "claude",
-            "personal",
-            "--api-key",
-            "sk-ant-api03-BBBB",
-        ])
-        .assert()
-        .success();
+    common::add_claude_oauth_profile(&env, "work", "sk-ant-api03-AAAA");
+    common::add_claude_oauth_profile(&env, "personal", "sk-ant-api03-BBBB");
 
     secure_cmd_for_tool(&env, "claude")
-        .args(["use", "claude", "work"])
+        .args(["use", "claude", "work", "--state-mode", "shared"])
         .assert()
         .success();
     let after_work = fs::read(keychain_secret_path(
@@ -404,7 +389,7 @@ fn use_claude_keychain_switches_between_profiles() {
     .unwrap();
 
     secure_cmd_for_tool(&env, "claude")
-        .args(["use", "claude", "personal"])
+        .args(["use", "claude", "personal", "--state-mode", "shared"])
         .assert()
         .success();
     let after_personal = fs::read(keychain_secret_path(

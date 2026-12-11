@@ -14,7 +14,7 @@ use crate::commands::use_::{
     active_map, apply_resolved_profile_switch, backup_ids_for, diff_backup_ids, live_match_map,
     state_mode_map, ResolvedProfileSwitch,
 };
-use crate::config::{Config, ConfigStore, ContextEntry, ContextProfiles};
+use crate::config::{AuthMethod, Config, ConfigStore, ContextEntry, ContextProfiles};
 use crate::error::AiswError;
 use crate::live_apply::LiveFileChange;
 use crate::machine;
@@ -562,6 +562,9 @@ pub(crate) fn snapshot_live_state_for_context(
 ) -> Result<HashMap<Tool, LiveStateSnapshot>> {
     let mut snapshots = HashMap::new();
     for switch in switches {
+        if switch.tool == Tool::Claude && switch.profile_meta.auth_method == AuthMethod::ApiKey {
+            continue;
+        }
         let snapshot = match switch.tool {
             Tool::Claude => LiveStateSnapshot::Claude {
                 credentials: auth::claude::live_credentials_snapshot_for_import(user_home)?,
