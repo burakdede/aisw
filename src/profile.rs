@@ -201,6 +201,17 @@ impl ProfileStore {
         fs::read(&path).with_context(|| format!("could not read {}", path.display()))
     }
 
+    pub(crate) fn remove_file(&self, tool: Tool, name: &str, filename: &str) -> Result<()> {
+        let path = self.profile_file_path(tool, name, filename)?;
+        match fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => {
+                Err(error).with_context(|| format!("could not remove {}", path.display()))
+            }
+        }
+    }
+
     /// Resolve `filename` inside a profile directory, rejecting anything that
     /// would escape it (absolute paths, `..`, drive/root prefixes).
     fn profile_file_path(&self, tool: Tool, name: &str, filename: &str) -> Result<PathBuf> {

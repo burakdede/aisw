@@ -248,6 +248,11 @@ impl BackupManager {
 
                 if plan.profile_meta.credential_backend == CredentialBackend::SystemKeyring {
                     secure_store::restore_profile_secret(plan.tool, &plan.profile_name, backup_id)?;
+                    crate::auth::files::remove_obsolete_plaintext(
+                        profile_store,
+                        plan.tool,
+                        &plan.profile_name,
+                    )?;
                     if restored_files == 0 {
                         let dest_dir = profile_store.profile_dir(plan.tool, &plan.profile_name);
                         fs::create_dir_all(&dest_dir).with_context(|| {

@@ -25,6 +25,23 @@ pub fn cleanup_profile_on_error<T>(
     result.inspect_err(|_| cleanup_profile(profile_store, tool, name))
 }
 
+pub(crate) fn remove_obsolete_plaintext(
+    profile_store: &ProfileStore,
+    tool: Tool,
+    name: &str,
+) -> Result<()> {
+    let obsolete: &[&str] = match tool {
+        Tool::Claude => &[".credentials.json"],
+        Tool::Codex => &["auth.json"],
+        Tool::Antigravity => &["keyring-secret.json", "api-key.json"],
+        Tool::Gemini => &[],
+    };
+    for filename in obsolete {
+        profile_store.remove_file(tool, name, filename)?;
+    }
+    Ok(())
+}
+
 pub fn stored_profile_file_matches_live(
     profile_store: &ProfileStore,
     tool: Tool,

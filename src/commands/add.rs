@@ -642,6 +642,7 @@ fn from_live_claude(args: AddArgs, home: &Path, user_home: &Path) -> Result<()> 
 
     finalize_from_live(
         &args,
+        &profile_store,
         Tool::Claude,
         stored_backend,
         AuthMethod::OAuth,
@@ -885,7 +886,14 @@ fn from_live_codex(args: AddArgs, home: &Path, user_home: &Path) -> Result<()> {
         return Err(e);
     }
 
-    finalize_from_live(&args, Tool::Codex, backend, auth_method, Some(user_home))
+    finalize_from_live(
+        &args,
+        &profile_store,
+        Tool::Codex,
+        backend,
+        auth_method,
+        Some(user_home),
+    )
 }
 
 fn from_live_gemini(args: AddArgs, home: &Path, user_home: &Path) -> Result<()> {
@@ -1083,6 +1091,7 @@ fn from_live_gemini(args: AddArgs, home: &Path, user_home: &Path) -> Result<()> 
     }
     finalize_from_live(
         &args,
+        &profile_store,
         Tool::Gemini,
         CredentialBackend::File,
         auth_method,
@@ -1183,6 +1192,7 @@ fn from_live_antigravity(args: AddArgs, home: &Path, user_home: &Path) -> Result
 
     finalize_from_live(
         &args,
+        &profile_store,
         Tool::Antigravity,
         backend,
         AuthMethod::OAuth,
@@ -1192,11 +1202,20 @@ fn from_live_antigravity(args: AddArgs, home: &Path, user_home: &Path) -> Result
 
 fn finalize_from_live(
     args: &AddArgs,
+    profile_store: &ProfileStore,
     tool: Tool,
     backend: CredentialBackend,
     auth_method: AuthMethod,
     user_home: Option<&Path>,
 ) -> Result<()> {
+    if backend == CredentialBackend::SystemKeyring {
+        // Activation has committed: a cleanup failure must leave the new backend usable.
+        auth::files::remove_obsolete_plaintext(profile_store, tool, &args.profile_name)
+            .with_context(|| format!(
+                "Profile '{}' is active in the system keyring, but obsolete plaintext cleanup failed. Resolve the file error below and retry the import",
+                args.profile_name
+            ))?;
+    }
     let codex_auth_classification = codex_add_classification(tool, auth_method, true, user_home);
     let warnings = add_warnings(tool, auth_method, user_home);
     let result = serde_json::json!({
@@ -2773,6 +2792,98 @@ mod tests {
                 Some("old label")
             );
         });
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn keyring_migration_live_apply_failure_restores_file_backend() {
+        let _lock = crate::SPAWN_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let tmp = tempdir().unwrap();
+        let home = tmp.path().join("aisw");
+        let user_home = tmp.path().join("user");
+        let _home = EnvVarGuard::set("HOME", user_home.to_str().unwrap());
+        let _keyring = EnvVarGuard::set(
+            "AISW_KEYRING_TEST_DIR",
+            tmp.path().join("keyring").to_str().unwrap(),
+        );
+        write_codex_credentials(&user_home, "original-token");
+        run_in(from_live_args(Tool::Codex, "work"), &home, OsString::new()).unwrap();
+        let profile = ProfileStore::new(&home);
+        let original = profile.read_file(Tool::Codex, "work", "auth.json").unwrap();
+        let config = fs::read(home.join("config.json")).unwrap();
+        write_codex_credentials(&user_home, "replacement-token");
+        let live_dir = user_home.join(".codex");
+        fs::set_permissions(&live_dir, fs::Permissions::from_mode(0o500)).unwrap();
+        let mut args = from_live_args(Tool::Codex, "work");
+        args.credential_backend = Some(AddCredentialBackend::SystemKeyring);
+        let result = run_in(args, &home, OsString::new());
+        fs::set_permissions(&live_dir, fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(result.is_err());
+        assert_eq!(
+            profile.read_file(Tool::Codex, "work", "auth.json").unwrap(),
+            original
+        );
+        assert_eq!(fs::read(home.join("config.json")).unwrap(), config);
+        assert!(auth::secure_store::read_profile_secret(Tool::Codex, "work")
+            .unwrap()
+            .is_none());
+    }
+
+    #[test]
+    fn keyring_migration_preserves_old_backups_and_secures_new_ones() {
+        let _lock = crate::SPAWN_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let tmp = tempdir().unwrap();
+        let home = tmp.path().join("aisw");
+        let user_home = tmp.path().join("user");
+        let _home = EnvVarGuard::set("HOME", user_home.to_str().unwrap());
+        let _keyring = EnvVarGuard::set(
+            "AISW_KEYRING_TEST_DIR",
+            tmp.path().join("keyring").to_str().unwrap(),
+        );
+        write_codex_credentials(&user_home, "fixture-token");
+        run_in(from_live_args(Tool::Codex, "work"), &home, OsString::new()).unwrap();
+        let ps = ProfileStore::new(&home);
+        let cs = ConfigStore::new(&home);
+        let backups = crate::backup::BackupManager::new(&home);
+        let dir = ps.validated_profile_dir(Tool::Codex, "work").unwrap();
+        let snapshot =
+            |meta: &ProfileMeta| backups.snapshot(Tool::Codex, "work", &dir, meta).unwrap();
+        let old_backup = snapshot(&cs.load().unwrap().profiles_for(Tool::Codex)["work"]);
+        let original = fs::read(old_backup.join("auth.json")).unwrap();
+        let mut args = from_live_args(Tool::Codex, "work");
+        args.credential_backend = Some(AddCredentialBackend::SystemKeyring);
+        run_in(args, &home, OsString::new()).unwrap();
+        let new_backup = snapshot(&cs.load().unwrap().profiles_for(Tool::Codex)["work"]);
+        assert_eq!(fs::read(old_backup.join("auth.json")).unwrap(), original);
+        assert!(!new_backup.join("auth.json").exists());
+        let backup_id = |path: &Path| {
+            path.parent()
+                .unwrap()
+                .parent()
+                .unwrap()
+                .file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .to_owned()
+        };
+        backups.restore(&backup_id(&old_backup), &ps, &cs).unwrap();
+        assert_eq!(
+            ps.read_file(Tool::Codex, "work", "auth.json").unwrap(),
+            original
+        );
+        assert_eq!(
+            cs.load().unwrap().profiles_for(Tool::Codex)["work"].credential_backend,
+            CredentialBackend::File
+        );
+        backups.restore(&backup_id(&new_backup), &ps, &cs).unwrap();
+        assert!(!dir.join("auth.json").exists());
+        assert_eq!(
+            auth::secure_store::read_profile_secret(Tool::Codex, "work")
+                .unwrap()
+                .unwrap(),
+            original
+        );
     }
 
     #[test]

@@ -1022,3 +1022,296 @@ fn add_quiet_suppresses_human_summary_output() {
         "expected quiet add to be silent: {stdout}"
     );
 }
+
+#[test]
+fn add_antigravity_keyring_migration_removes_obsolete_plaintext() {
+    for api_key in [false, true] {
+        let env = TestEnv::new();
+        env.add_fake_tool("agy", "agy 1.0.0");
+        write_antigravity_live_state(&env, ANTIGRAVITY_SECRET);
+        if api_key {
+            env.cmd()
+                .args(["add", "antigravity", "work", "--api-key", "old-key"])
+                .assert()
+                .success();
+        } else {
+            env.cmd()
+                .args(["add", "antigravity", "work", "--from-live"])
+                .assert()
+                .success();
+        }
+        let obsolete = env.home_file(if api_key {
+            "profiles/antigravity/work/api-key.json"
+        } else {
+            "profiles/antigravity/work/keyring-secret.json"
+        });
+        assert!(obsolete.is_file());
+        let sentinel = env.home_file("profiles/antigravity/work/preferences.json");
+        fs::write(&sentinel, b"unrelated").unwrap();
+        let fallback = env
+            .fake_home
+            .join(".gemini/antigravity-cli/antigravity-oauth-token");
+        fs::write(&fallback, ANTIGRAVITY_SECRET).unwrap();
+        for _ in 0..2 {
+            env.cmd()
+                .args([
+                    "add",
+                    "antigravity",
+                    "work",
+                    "--from-live",
+                    "--yes",
+                    "--credential-backend",
+                    "system-keyring",
+                    "--json",
+                ])
+                .assert()
+                .success();
+            assert!(
+                !obsolete.exists(),
+                "obsolete plaintext retained: {}",
+                obsolete.display()
+            );
+            assert_eq!(fs::read(&sentinel).unwrap(), b"unrelated");
+            assert_eq!(fs::read_to_string(&fallback).unwrap(), ANTIGRAVITY_SECRET);
+            assert_eq!(
+                fs::read_to_string(
+                    env.fake_home
+                        .join("keychain/aisw")
+                        .join(if cfg!(windows) {
+                            format!(
+                                "h_{}",
+                                b"profile:agy:work"
+                                    .iter()
+                                    .map(|b| format!("{b:02x}"))
+                                    .collect::<String>()
+                            )
+                        } else {
+                            "profile:agy:work".to_owned()
+                        })
+                        .join("secret")
+                )
+                .unwrap(),
+                ANTIGRAVITY_SECRET,
+            );
+            let config: serde_json::Value =
+                serde_json::from_str(&env.read_home_file("config.json")).unwrap();
+            assert_eq!(
+                config["profiles"]["antigravity"]["work"]["credential_backend"],
+                "system_keyring"
+            );
+            assert_eq!(config["active"]["antigravity"], "work");
+        }
+    }
+}
+
+#[test]
+fn add_keyring_migration_removes_claude_and_codex_plaintext() {
+    for (tool, live_dir, secret_file, secret) in [
+        (
+            "claude",
+            ".claude",
+            ".credentials.json",
+            r#"{"oauthToken":"fixture-token"}"#,
+        ),
+        (
+            "codex",
+            ".codex",
+            "auth.json",
+            r#"{"oauthToken":"fixture-token"}"#,
+        ),
+    ] {
+        let env = TestEnv::new();
+        let live = env.fake_home.join(live_dir);
+        fs::create_dir_all(&live).unwrap();
+        fs::write(live.join(secret_file), secret).unwrap();
+        env.cmd()
+            .env("AISW_CLAUDE_AUTH_STORAGE", "file")
+            .args([
+                "add",
+                tool,
+                "work",
+                "--from-live",
+                "--credential-backend",
+                "file",
+            ])
+            .assert()
+            .success();
+        let stored = env.home_file(&format!("profiles/{tool}/work/{secret_file}"));
+        assert!(stored.is_file());
+        env.cmd()
+            .env("AISW_CLAUDE_AUTH_STORAGE", "file")
+            .args([
+                "add",
+                tool,
+                "work",
+                "--from-live",
+                "--yes",
+                "--credential-backend",
+                "system-keyring",
+            ])
+            .assert()
+            .success();
+        assert!(!stored.exists());
+        assert_eq!(fs::read_to_string(live.join(secret_file)).unwrap(), secret);
+        env.cmd()
+            .env("AISW_CLAUDE_AUTH_STORAGE", "file")
+            .args([
+                "add",
+                tool,
+                "work",
+                "--from-live",
+                "--yes",
+                "--credential-backend",
+                "file",
+            ])
+            .assert()
+            .success();
+        assert_eq!(fs::read_to_string(stored).unwrap(), secret);
+    }
+}
+
+#[test]
+fn add_keyring_migration_write_failure_preserves_original_profile() {
+    let env = TestEnv::new();
+    write_antigravity_live_state(&env, ANTIGRAVITY_SECRET);
+    env.cmd()
+        .args(["add", "antigravity", "work", "--from-live"])
+        .assert()
+        .success();
+    let config = env.read_home_file("config.json");
+    let blocked = env.fake_home.join("keychain/aisw");
+    fs::write(&blocked, b"not a directory").unwrap();
+    env.cmd()
+        .args([
+            "add",
+            "antigravity",
+            "work",
+            "--from-live",
+            "--yes",
+            "--credential-backend",
+            "system-keyring",
+        ])
+        .assert()
+        .failure();
+    assert_eq!(env.read_home_file("config.json"), config);
+    assert_eq!(
+        env.read_home_file("profiles/antigravity/work/keyring-secret.json"),
+        ANTIGRAVITY_SECRET
+    );
+}
+
+#[test]
+fn add_keyring_migration_config_failure_preserves_original_profile() {
+    let env = TestEnv::new();
+    write_antigravity_live_state(&env, ANTIGRAVITY_SECRET);
+    env.cmd()
+        .args(["add", "antigravity", "work", "--from-live"])
+        .assert()
+        .success();
+    let config = env.read_home_file("config.json");
+    fs::create_dir(env.home_file("config.json.tmp")).unwrap();
+    env.cmd()
+        .args([
+            "add",
+            "antigravity",
+            "work",
+            "--from-live",
+            "--yes",
+            "--credential-backend",
+            "system-keyring",
+        ])
+        .assert()
+        .failure();
+    assert_eq!(env.read_home_file("config.json"), config);
+    assert_eq!(
+        env.read_home_file("profiles/antigravity/work/keyring-secret.json"),
+        ANTIGRAVITY_SECRET
+    );
+}
+
+#[test]
+fn add_keyring_migration_cleanup_failure_keeps_committed_backend_and_retries() {
+    let env = TestEnv::new();
+    write_antigravity_live_state(&env, ANTIGRAVITY_SECRET);
+    env.cmd()
+        .args(["add", "antigravity", "work", "--from-live"])
+        .assert()
+        .success();
+    let obsolete = env.home_file("profiles/antigravity/work/api-key.json");
+    fs::create_dir(&obsolete).unwrap();
+    let output = env
+        .cmd()
+        .args([
+            "add",
+            "antigravity",
+            "work",
+            "--from-live",
+            "--yes",
+            "--credential-backend",
+            "system-keyring",
+            "--json",
+        ])
+        .assert()
+        .failure()
+        .get_output()
+        .clone();
+    let output = String::from_utf8(output.stdout).unwrap();
+    assert!(output.contains("obsolete plaintext cleanup failed"));
+    assert!(!output.contains("Added profile"));
+    assert!(!output.contains(ANTIGRAVITY_SECRET));
+    let config: serde_json::Value =
+        serde_json::from_str(&env.read_home_file("config.json")).unwrap();
+    assert_eq!(
+        config["profiles"]["antigravity"]["work"]["credential_backend"],
+        "system_keyring"
+    );
+    assert_eq!(config["active"]["antigravity"], "work");
+    fs::remove_dir(obsolete).unwrap();
+    env.cmd()
+        .args([
+            "add",
+            "antigravity",
+            "work",
+            "--from-live",
+            "--yes",
+            "--credential-backend",
+            "system-keyring",
+        ])
+        .assert()
+        .success();
+    assert!(!env
+        .home_file("profiles/antigravity/work/keyring-secret.json")
+        .exists());
+}
+
+#[test]
+#[cfg(unix)]
+fn add_keyring_migration_refuses_symlink_cleanup() {
+    let env = TestEnv::new();
+    write_antigravity_live_state(&env, ANTIGRAVITY_SECRET);
+    env.cmd()
+        .args(["add", "antigravity", "work", "--from-live"])
+        .assert()
+        .success();
+    let target = env.fake_home.join("unrelated-secret");
+    fs::write(&target, b"preserve me").unwrap();
+    std::os::unix::fs::symlink(
+        &target,
+        env.home_file("profiles/antigravity/work/api-key.json"),
+    )
+    .unwrap();
+    env.cmd()
+        .args([
+            "add",
+            "antigravity",
+            "work",
+            "--from-live",
+            "--yes",
+            "--credential-backend",
+            "system-keyring",
+        ])
+        .assert()
+        .failure()
+        .stderr(contains("cleanup failed"));
+    assert_eq!(fs::read(target).unwrap(), b"preserve me");
+}
