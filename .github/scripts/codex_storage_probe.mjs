@@ -243,7 +243,7 @@ export async function storageCandidate({ root, binary, store, execute, session, 
     status: checks.some(check => check.status === 'failed') ? 'failed' : 'passed', checks, ...auditFailure };
 }
 
-export async function nativeInteropCandidate({ root, binary, testBinary, execute, session, prepareNativeHome }) {
+export async function nativeInteropCandidate({ root, binary, upgradeBinary, testBinary, execute, session, prepareNativeHome }) {
   const ownedEntryInitialization = session?.AISW_CODEX_PREAUTHORIZE_OWNED_ENTRY === '1';
   if (ownedEntryInitialization && process.platform !== 'darwin') throw new Error('Owned-entry initialization is a macOS-only experiment');
   const env = nativeEnvironment(root, join(dirname(root), 'bin'), session);
@@ -256,10 +256,12 @@ export async function nativeInteropCandidate({ root, binary, testBinary, execute
     GITHUB_ACTIONS: process.env.GITHUB_ACTIONS || '', RUNNER_ENVIRONMENT: process.env.RUNNER_ENVIRONMENT || '',
     AISW_ENABLE_REAL_CREDENTIAL_STORE_CANARY: '1', AISW_CODEX_INTEROP_ROOT: root,
     AISW_CODEX_INTEROP_BINARY: binary,
+    ...(upgradeBinary ? { AISW_CODEX_INTEROP_UPGRADE_BINARY: upgradeBinary } : {}),
     AISW_CODEX_PREAUTHORIZE_OWNED_ENTRY: ownedEntryInitialization ? '1' : '0',
   }, cwd: env.HOME, timeoutMs: 60_000 };
   if (prepareNativeHome) await prepareNativeHome(options);
   const before = await fileDigest(binary);
+  const upgradeBefore = upgradeBinary ? await fileDigest(upgradeBinary) : undefined;
   let processFailure;
   let result;
   try {
@@ -268,7 +270,8 @@ export async function nativeInteropCandidate({ root, binary, testBinary, execute
     processFailure = error.message === 'Probe timed out' ? 'process-timeout' : 'native-interop-process-error';
     result = { code: null, stdout: '', stderr: '' };
   }
-  const stageNames = ['initial-native-read', 'initialize-owned-entry', 'login-a', 'select-a', 'native-library-read', 'snapshot-a', 'login-b', 'select-b', 'read-b',
+  const stageNames = ['initial-native-read', 'initialize-owned-entry', 'login-a', 'select-a', 'native-library-read', 'snapshot-a',
+    'upgrade-read-a', 'upgrade-login-b', 'upgrade-read-b', 'upgrade-restored-read-a', 'login-b', 'select-b', 'read-b',
     'replace-native', 'check-replacement', 'restore-a', 'select-restored-a', 'logout', 'cleanup', 'complete'];
   const stageText = await readFile(join(root, 'interop-stage'), 'utf8').catch(error => {
     if (error.code === 'ENOENT') return undefined;
@@ -286,7 +289,10 @@ export async function nativeInteropCandidate({ root, binary, testBinary, execute
   const output = `${result.stdout}\n${result.stderr}`;
   const executed = output.includes('test auth::codex::native_store_canary::native_store_interoperability_probe ... ok')
     && output.includes('test result: ok. 1 passed;');
-  const passed = result.code === 0 && executed;
+  const upgradeMarker = upgradeBinary ? await readFile(join(root, 'interop-upgrade-verified'), 'utf8').catch(error => {
+    if (error.code === 'ENOENT') return undefined; throw error;
+  }) : undefined;
+  const passed = result.code === 0 && executed && (!upgradeBinary || upgradeMarker === 'passed');
   const stages = ['owned native entry initialization could not start', 'owned native entry initialization failed',
     'hosted runner required', 'disposable hosted runner required', 'native-store opt-in required',
     'AISW native read failed', 'AISW could not see Codex native entry A', 'AISW could not see native entry B',
@@ -295,13 +301,19 @@ export async function nativeInteropCandidate({ root, binary, testBinary, execute
     'Codex did not select the snapshot restored by AISW', 'Codex native login A failed', 'Codex native login B failed'];
   const plaintext = await containsPlaintext(root, ['sk-aaaaaaa-synthetic-aaaaaaaa', 'sk-bbbbbbb-synthetic-bbbbbbbb'], await realpath(binary));
   const unchanged = await fileDigest(binary) === before;
-  return { store: 'aisw-native-transport', status: passed && !plaintext && unchanged ? 'passed' : 'failed',
+  const upgradeUnchanged = !upgradeBinary || await fileDigest(upgradeBinary) === upgradeBefore;
+  const reason = plaintext ? 'runtime-plaintext-found' : !unchanged ? 'verified-executable-changed' : !upgradeUnchanged ? 'paired-executable-changed'
+    : !passed ? processFailure || stages.find(stage => output.includes(stage))
+      || (result.code === 0 ? (executed && upgradeBinary ? 'native-upgrade-not-executed' : 'native-interop-test-not-executed') : 'native-interop-failed') : undefined;
+  return { store: 'aisw-native-transport', status: reason ? 'failed' : 'passed',
     initialOwnership: ownedEntryInitialization ? 'aisw-initialized-owned-entry' : 'upstream-created-entry',
     coverage: 'actual-aisw-native-snapshot-restore', providerSession: 'not-tested', lastStage, nativeReadControl,
+    providerUpgrade: upgradeBinary ? (upgradeMarker === 'passed' ? 'passed' : 'failed') : 'not-tested',
     checks: [{ name: 'native-round-trip', status: passed ? 'passed' : 'failed' },
       { name: 'no-runtime-plaintext', status: plaintext ? 'failed' : 'passed' },
-      { name: 'verified-executable-unchanged', status: unchanged ? 'passed' : 'failed' }],
-    ...(!passed ? { reason: processFailure || stages.find(stage => output.includes(stage)) || (result.code === 0 ? 'native-interop-test-not-executed' : 'native-interop-failed'),
+      { name: 'verified-executable-unchanged', status: unchanged ? 'passed' : 'failed' },
+      ...(upgradeBinary ? [{ name: 'paired-executable-unchanged', status: upgradeUnchanged ? 'passed' : 'failed' }] : [])],
+    ...(reason ? { reason,
       diagnostic: failureDiagnostic(result, root, ['sk-aaaaaaa-synthetic-aaaaaaaa', 'sk-bbbbbbb-synthetic-bbbbbbbb']) } : {}) };
 }
 
@@ -388,6 +400,7 @@ async function probe(root) {
       try {
         reports.push({ version, ...await nativeInteropCandidate({ root: join(root, `interop-${version}`),
           binary: join(root, 'bin', `codex-${version}${process.platform === 'win32' ? '.exe' : ''}`),
+          upgradeBinary: join(root, 'bin', `codex-${versions.find(other => other !== version)}${process.platform === 'win32' ? '.exe' : ''}`),
           testBinary: process.env.AISW_CODEX_INTEROP_TEST_BINARY, execute, session: process.env,
           prepareNativeHome: process.platform === 'darwin' ? options => prepareMacKeychainHome(root, options, execute) : undefined }) });
       } catch (error) {

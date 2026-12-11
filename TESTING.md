@@ -58,6 +58,13 @@ goes over stdin; no update/allow-all option is used. This test-only experiment
 does not alter production storage or existing Keychain access lists and does
 not establish native import support.
 
+The transport experiment also pairs the two acquired versions against one
+native entry: the other binary must read A, replace it with B that the first
+binary reads, and read A again after AISW restores the snapshot. Windows
+snapshots include the encrypted auth file before any replacement. A separate
+completion marker and unchanged digests for both executables are required;
+an optional branch that did not execute cannot count as upgrade coverage.
+
 ```bash
 gh workflow run credential-store-canary.yml --ref <task-branch> \
   -f run_canary=false -f codex_storage_probe=true

@@ -48,6 +48,14 @@ fn native_store_interoperability_probe() {
         binary.starts_with(root.parent().unwrap().join("bin")),
         "binary must be in the acquired executable directory"
     );
+    let upgrade = std::env::var_os("AISW_CODEX_INTEROP_UPGRADE_BINARY").map(|path| {
+        let path = std::path::PathBuf::from(path).canonicalize().unwrap();
+        assert!(
+            path != binary && path.starts_with(root.parent().unwrap().join("bin")),
+            "paired binary must be a distinct acquired executable"
+        );
+        path
+    });
     assert!(
         !home.join("auth.json").exists(),
         "native fixture must start without plaintext auth"
@@ -87,8 +95,8 @@ fn native_store_interoperability_probe() {
         service,
         account: &account,
     };
-    let invoke = |args: &[&str], input: Option<&str>| -> Output {
-        let mut child = Command::new(&binary)
+    let invoke_for = |executable: &std::path::Path, args: &[&str], input: Option<&str>| -> Output {
+        let mut child = Command::new(executable)
             .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -107,8 +115,9 @@ fn native_store_interoperability_probe() {
         }
         child.wait_with_output().expect("Codex could not finish")
     };
-    let selected = |marker: &str| {
-        let output = invoke(&["login", "status"], None);
+    let invoke = |args: &[&str], input: Option<&str>| invoke_for(&binary, args, input);
+    let selected_for = |executable: &std::path::Path, marker: &str| {
+        let output = invoke_for(executable, &["login", "status"], None);
         let text = format!(
             "{}\n{}",
             String::from_utf8_lossy(&output.stdout),
@@ -121,6 +130,7 @@ fn native_store_interoperability_probe() {
                     && line.contains(marker)
             })
     };
+    let selected = |marker: &str| selected_for(&binary, marker);
     let key_a = "sk-aaaaaaa-synthetic-aaaaaaaa";
     let key_b = "sk-bbbbbbb-synthetic-bbbbbbbb";
     #[cfg(target_os = "macos")]
@@ -220,6 +230,25 @@ fn native_store_interoperability_probe() {
     } else {
         None
     };
+    if let Some(upgrade) = &upgrade {
+        stage("upgrade-read-a");
+        assert!(
+            selected_for(upgrade, "aaaaa"),
+            "paired Codex did not select A"
+        );
+        stage("upgrade-login-b");
+        assert!(
+            invoke_for(upgrade, &["login", "--with-api-key"], Some(key_b))
+                .status
+                .success(),
+            "paired Codex could not replace native credentials"
+        );
+        stage("upgrade-read-b");
+        assert!(
+            selected("bbbbb"),
+            "primary Codex did not select paired write B"
+        );
+    }
     stage("login-b");
     assert!(
         invoke(&["login", "--with-api-key"], Some(key_b))
@@ -261,6 +290,14 @@ fn native_store_interoperability_probe() {
         selected("aaaaa"),
         "Codex did not select the snapshot restored by AISW"
     );
+    if let Some(upgrade) = &upgrade {
+        stage("upgrade-restored-read-a");
+        assert!(
+            selected_for(upgrade, "aaaaa"),
+            "paired Codex did not select restored native snapshot A"
+        );
+        std::fs::write(root.join("interop-upgrade-verified"), "passed").unwrap();
+    }
     assert!(
         !home.join("auth.json").exists(),
         "native round trip left plaintext auth"

@@ -73,6 +73,32 @@ test('owned-entry experiment is explicit and distinct from upstream-created cred
   } finally { await rm(root, { force: true, recursive: true }); }
 });
 
+test('paired provider coverage requires an executed transition and unchanged executable', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'aisw-paired-interop-test-'));
+  try {
+    await mkdir(join(root, 'bin'));
+    const binary = join(root, 'bin/codex');
+    const upgradeBinary = join(root, 'bin/codex-paired');
+    await writeFile(binary, 'primary executable fixture');
+    for (const outcome of ['verified', 'missing', 'changed']) {
+      await writeFile(upgradeBinary, 'paired executable fixture');
+      const report = await nativeInteropCandidate({ root: join(root, outcome), binary, upgradeBinary,
+        testBinary: 'fixture-test', session, execute: async (_command, _args, { env }) => {
+          assert.equal(env.AISW_CODEX_INTEROP_UPGRADE_BINARY, upgradeBinary);
+          if (outcome !== 'missing') await writeFile(join(env.AISW_CODEX_INTEROP_ROOT, 'interop-upgrade-verified'), 'passed');
+          if (outcome === 'changed') await writeFile(upgradeBinary, 'changed fixture');
+          return { code: 0, stdout: 'test auth::codex::native_store_canary::native_store_interoperability_probe ... ok\ntest result: ok. 1 passed;', stderr: '' };
+        } });
+      assert.equal(report.status, outcome === 'verified' ? 'passed' : 'failed');
+      if (outcome === 'missing') assert.equal(report.reason, 'native-upgrade-not-executed');
+      if (outcome === 'changed') {
+        assert.equal(report.reason, 'paired-executable-changed');
+        assert.equal(report.checks.find(check => check.name === 'paired-executable-unchanged').status, 'failed');
+      }
+    }
+  } finally { await rm(root, { force: true, recursive: true }); }
+});
+
 test('extraction selects one member and cleans partial oversized or missing output', { skip: process.platform === 'win32' }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'aisw-extraction-test-'));
   try {
