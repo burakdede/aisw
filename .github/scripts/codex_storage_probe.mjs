@@ -253,7 +253,7 @@ async function controls(root, execute) {
   if (process.platform === 'darwin') {
     const keychain = join(root, 'native.keychain-db');
     const entry = ['-s', 'aisw-codex-probe-control', '-a', 'synthetic-control'];
-    const added = await execute('/usr/bin/security', ['add-generic-password', ...entry, '-w', 'public-fixture', '-T', '', keychain], options);
+    const added = await execute('/usr/bin/security', ['add-generic-password', ...entry, '-w', 'public-fixture', '-T', '/usr/bin/security', keychain], options);
     if (added.code !== 0) {
       throw Object.assign(new Error('Disposable Keychain write control failed'), { diagnostic: failureDiagnostic(added, root, ['public-fixture']) });
     }
