@@ -180,7 +180,9 @@ pre-existing provider state and reserves only `.gemini` in the actual OS
 profile. Its ACL permits only the current user, and cleanup verifies a unique
 lease, runner/run identity and ownership marker. This deliberately uses the
 ephemeral VM's real profile; HOME/USERPROFILE alone cannot isolate a release
-binary. The adapter's Windows execution must pass before claiming support.
+binary. A separate preflight exercises acquisition/cleanup and rejection of
+pre-existing provider state before downloading packages or building Rust.
+The adapter's Windows execution must pass before claiming support.
 
 The opt-in `gemini_file_probe=true` input on `credential-store-canary.yml`
 builds the actual release CLI and runs both exact versions on Linux, Intel
