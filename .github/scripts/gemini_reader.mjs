@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { isolatedEnvironment } from './upstream_probe.mjs';
 
 const addedExport = '\nexport {fetchCachedCredentialsList as aiswFetchCachedCredentialsList};\n';
 const digest = value => createHash('sha256').update(value).digest('hex');
@@ -83,6 +84,7 @@ if (${JSON.stringify(oauth)}) {
   const credentials = await reader.aiswFetchCachedCredentialsList();
   oauthSelected = credentials.length === 1 && credentials[0].access_token === ${JSON.stringify(expectedAccessToken)};
 }
+
 console.log(${JSON.stringify(prefix)} + JSON.stringify({
   keySelected: process.env.GEMINI_API_KEY === ${api ? JSON.stringify(expectedApiKey) : 'undefined'},
   authTypeMatched: type === ${JSON.stringify(api ? 'gemini-api-key' : 'oauth-personal')},
@@ -103,4 +105,96 @@ console.log(${JSON.stringify(prefix)} + JSON.stringify({
     }
     return parsed;
   } finally { await rm(driver, { force: true }); }
+}
+
+
+export async function probeGemini({ root, packageRoot, version, aiswBinary, execute, incompatibleFixture = false }) {
+  if (typeof execute !== 'function') throw new Error('A verified offline sandbox executor is required');
+  if (process.platform === 'win32') throw new Error('Windows release probing requires a disposable OS-profile adapter');
+  const bin = join(root, 'bin');
+  const home = join(root, 'home');
+  for (const directory of [bin, join(root, 'tmp'), join(home, '.git'), join(home, '.gemini/antigravity-cli'), join(home, '.gemini/config')]) {
+    await mkdir(directory, { recursive: true, mode: 0o700 });
+  }
+  const node = join(bin, process.platform === 'win32' ? 'node.exe' : 'node');
+  const aisw = join(bin, process.platform === 'win32' ? 'aisw.exe' : 'aisw');
+  await copyFile(process.execPath, node); await chmod(node, 0o700);
+  await copyFile(aiswBinary, aisw); await chmod(aisw, 0o700);
+  const readers = await prepareGeminiReaders(packageRoot);
+  try {
+    if (process.platform === 'win32') {
+      if ([node, readers.entry].some(path => /[\r\n"%]/.test(path))) throw new Error('Unsafe Windows probe executable path');
+      await writeFile(join(bin, 'gemini.cmd'), `@echo off\r\n"${node}" "${readers.entry}" %*\r\n`);
+    } else {
+      const quote = value => `'${value.replaceAll("'", "'\\''")}'`;
+      await writeFile(join(bin, 'gemini'), `#!/bin/sh\nexec ${quote(node)} ${quote(readers.entry)} "$@"\n`, { mode: 0o700 });
+    }
+    const env = { ...isolatedEnvironment(root, bin), GEMINI_CLI_NO_RELAUNCH: '1', GEMINI_TELEMETRY_ENABLED: 'false', NO_UPDATE_NOTIFIER: '1' };
+    const options = { env, cwd: home };
+    const checks = [];
+    const check = (name, passed) => checks.push({ name, status: passed ? 'passed' : 'failed' });
+    const startup = await execute(node, [readers.entry, '--version'], options);
+    check('installed-exact-version', startup.code === 0 && startup.stdout.split(/\s+/).some(word => word.replace(/^v/, '') === version));
+    const runAisw = async args => {
+      const result = await execute(aisw, [...args, '--json'], options);
+      if (result.code !== 0) throw new Error(`AISW ${args[0]} failed during Gemini probe`);
+      const json = JSON.parse(result.stdout);
+      if (json.ok === false) throw new Error(`AISW ${args[0]} rejected the Gemini fixture`);
+      return json.result ?? json;
+    };
+    const gemini = join(home, '.gemini');
+    const sentinels = [join(gemini, 'antigravity-cli/runtime-sentinel'), join(gemini, 'config/runtime-sentinel')];
+    for (const path of sentinels) await writeFile(path, 'preserve other provider state\n', { mode: 0o600 });
+    const apiKeys = { 'api-a': 'AIza-aisw-synthetic-api-a', 'api-b': 'AIza-aisw-synthetic-api-b' };
+    for (const [name, key] of Object.entries(apiKeys)) await runAisw(['add', 'gemini', name, '--api-key', key]);
+    const accessTokens = {};
+    for (const name of ['oauth-a', 'oauth-b']) {
+      const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+      accessTokens[name] = `synthetic-access-${name}`;
+      const idToken = `${encode({ alg: 'none' })}.${encode({ email: `${name}@aisw.invalid`, sub: name, exp: 4102444800 })}.synthetic`;
+      await rm(join(gemini, '.env'), { force: true });
+      await writeFile(join(gemini, 'settings.json'), JSON.stringify({ security: { auth: { selectedType: 'oauth-personal' } } }), { mode: 0o600 });
+      await writeFile(join(gemini, 'oauth_creds.json'), JSON.stringify({ access_token: accessTokens[name], refresh_token: `synthetic-refresh-${name}`, id_token: idToken, expiry_date: 4102444800000 }), { mode: 0o600 });
+      await writeFile(join(gemini, 'profile-sentinel'), name, { mode: 0o600 });
+      await runAisw(['add', 'gemini', name, '--from-live']);
+    }
+    const inspect = async name => {
+      const selected = await inspectGeminiConfiguration({ readers, root, nodeBinary: node, execute, env, cwd: home,
+        ...(apiKeys[name] ? { expectedApiKey: apiKeys[name] } : { expectedAccessToken: accessTokens[name] }) });
+      check(`released-reader-${name}`, Object.values(selected).every(value => value === true || value === null));
+      if (accessTokens[name]) check(`coupled-profile-state-${name}`, await readFile(join(gemini, 'profile-sentinel'), 'utf8') === name);
+      const status = await runAisw(['status', '--tool', 'gemini']);
+      const row = (Array.isArray(status) ? status : status.tools).find(item => item.tool === 'gemini');
+      check(`aisw-live-match-${name}`, row?.active_profile === name && row.active_profile_applied === true);
+      const verified = await execute(aisw, ['verify', '--json'], options);
+      const report = JSON.parse(verified.stdout);
+      check(`aisw-verify-${name}`, report.tools?.find(item => item.tool === 'gemini')?.status === 'pass');
+      for (let index = 0; index < sentinels.length; index++) check(`other-provider-state-${name}-${index}`, await readFile(sentinels[index], 'utf8') === 'preserve other provider state\n');
+    };
+    let injected = false;
+    for (const name of ['api-a', 'api-b', 'api-a', 'oauth-a', 'oauth-b', 'oauth-a', 'api-b', 'oauth-b', 'oauth-a']) {
+      await runAisw(['use', 'gemini', name]);
+      if (incompatibleFixture && !injected && name === 'api-a') {
+        await writeFile(join(gemini, '.env'), 'UNRECOGNIZED_API_KEY=synthetic-incompatible-key\n', { mode: 0o600 });
+        injected = true;
+      }
+      await inspect(name);
+    }
+    const snapshot = async () => Promise.all(['oauth_creds.json', 'settings.json', '.env', 'profile-sentinel'].map(async name => {
+      const bytes = await readFile(join(gemini, name)).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
+      return [name, bytes === null ? null : digest(bytes)];
+    }));
+    await mkdir(join(root, 'aisw/config.json.tmp'));
+    for (const target of ['api-b', 'oauth-b']) {
+      const before = await snapshot();
+      const failed = await execute(aisw, ['use', 'gemini', target, '--json'], options);
+      check(`failed-${target}-reported`, failed.code !== 0);
+      check(`failed-${target}-restored-auth-state`, JSON.stringify(await snapshot()) === JSON.stringify(before));
+      await inspect('oauth-a');
+    }
+    return { tool: 'gemini', version, coverage: 'offline-credential-configuration-with-released-readers',
+      nativeStore: 'not-tested', providerSession: 'not-tested', optionalNativeAddons: 'not-installed',
+      incompatibleFixture, provenance: readers.provenance,
+      status: checks.some(item => item.status !== 'passed') ? 'failed' : 'passed', checks };
+  } finally { await readers.dispose(); }
 }

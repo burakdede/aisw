@@ -117,8 +117,17 @@ The inspection helper requires an explicit offline executor. It uses Gemini's
 own folder-trust API for an empty fixture workspace, then calls the released
 settings/environment and credential readers. Output is bounded and reduced
 to validated booleans. Actual 0.59.0 and 0.73.0 packages have passed API-key and
-OAuth-cache selection checks in isolated homes. This primitive does not yet
-certify AISW switching or paid provider acceptance. Optional native npm add-ons
-were omitted, and encrypted Gemini storage remains outside AISW's file-backed
-auth contract. The full compatibility workflow must run the switching cases
-before promoting a baseline.
+OAuth-cache selection checks in isolated homes. The switching runner also
+checks AISW API-key/OAuth A/B/A and mixed-mode activation, status/verify,
+captured Gemini state, preservation of excluded Antigravity roots, and both
+API-key/OAuth rollback after a failed config save. Its incompatible-fixture
+mode must fail the released-reader, status and verify checks for the injected
+wrong key. Both exact versions pass the normal macOS probes; these remain
+offline configuration evidence, not paid provider acceptance.
+
+Optional native npm add-ons were omitted, and encrypted Gemini storage remains
+outside AISW's file-backed auth contract. Windows release builds resolve home
+through the OS known-folder API and ignore AISW's test-only home override.
+The runner currently fails closed there until a disposable OS-profile adapter
+is wired; setting HOME/USERPROFILE alone is insufficient. The full cross-platform
+workflow must run the switching cases before promoting a baseline.

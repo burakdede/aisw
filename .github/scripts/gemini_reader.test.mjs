@@ -3,10 +3,14 @@ import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { inspectGeminiConfiguration, prepareGeminiReaders } from './gemini_reader.mjs';
+import { inspectGeminiConfiguration, prepareGeminiReaders, probeGemini } from './gemini_reader.mjs';
 
 const bindings = 'import {loadSettings} from "./settings.js"; import {Storage} from "./core.js";';
 const core = 'export class Storage {}\nasync function fetchCachedCredentialsList() { return ["fixture"]; }\n';
+
+test('real Gemini switching cannot start without an offline executor', async () => {
+  await assert.rejects(probeGemini({}), /offline sandbox/);
+});
 
 async function fixture(run) {
   const root = await mkdtemp(join(tmpdir(), 'aisw-gemini-reader-test-'));
