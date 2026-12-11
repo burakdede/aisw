@@ -1,0 +1,204 @@
+import { execFileSync } from 'node:child_process';
+import { chmod, copyFile, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { downloadArtifact, resolveAgent } from './upstream_compatibility.mjs';
+import { codexReportsKey, isolatedEnvironment, runProcess } from './upstream_probe.mjs';
+
+const versions = ['0.153.4', '0.177.1'];
+
+export async function acquire(root) {
+  await mkdir(join(root, 'bin'), { recursive: true, mode: 0o700 });
+  await mkdir(join(root, 'reports'), { recursive: true, mode: 0o700 });
+  const node = join(root, 'bin', process.platform === 'win32' ? 'control-node.exe' : 'control-node');
+  await copyFile(process.execPath, node);
+  await chmod(node, 0o700);
+  if (process.platform === 'linux') {
+    const script = join(root, 'offline-linux.sh');
+    await copyFile(fileURLToPath(new URL('./offline-linux.sh', import.meta.url)), script);
+    await chmod(script, 0o700);
+  }
+  const artifacts = [];
+  for (const version of versions) {
+    const spec = await resolveAgent('codex', version, { platform: process.platform, arch: process.arch });
+    const archive = join(root, `download-${version}`);
+    const downloaded = await downloadArtifact(spec, archive);
+    const binary = join(root, 'bin', `codex-${version}${process.platform === 'win32' ? '.exe' : ''}`);
+    if (spec.format === 'binary') await copyFile(archive, binary);
+    else {
+      const member = new URL(spec.url).pathname.split('/').at(-1).replace(/\.tar\.gz$/, '');
+      const bytes = execFileSync('/usr/bin/tar', ['-xOf', archive, member], {
+        timeout: 30_000, maxBuffer: 300_000_000, stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      await writeFile(binary, bytes, { mode: 0o700 });
+    }
+    await chmod(binary, 0o700);
+    await rm(archive);
+    artifacts.push({ ...spec, sha256: downloaded.sha256 });
+  }
+  await writeFile(join(root, 'reports/artifacts.json'), JSON.stringify(artifacts, null, 2));
+}
+
+export function nativeEnvironment(root, bin, session = {}) {
+  const env = isolatedEnvironment(root, bin);
+  delete env.AISW_KEYRING_TEST_DIR;
+  delete env.AISW_TEST_USER_HOME;
+  if (process.platform === 'linux') {
+    if (!session.DBUS_SESSION_BUS_ADDRESS?.startsWith('unix:path=/tmp/')) {
+      throw new Error('A disposable Unix-path D-Bus session is required');
+    }
+    env.DBUS_SESSION_BUS_ADDRESS = session.DBUS_SESSION_BUS_ADDRESS;
+  }
+  return env;
+}
+
+export function offlineExecutor(root) {
+  if (process.platform === 'darwin') {
+    const policy = '(version 1) (allow default) (deny network*) (deny file-read* file-write* (subpath "/Users"))';
+    return (command, args, options) => runProcess('/usr/bin/sandbox-exec', ['-p', policy, command, ...args], options);
+  }
+  if (process.platform === 'linux') {
+    return (command, args, options) => runProcess('/usr/bin/sudo', [
+      '-n', '/usr/bin/unshare', '--mount', '--net', '--fork',
+      join(root, 'offline-linux.sh'), String(process.getuid()), String(process.getgid()),
+      '/usr/bin/env', '-i', ...Object.entries(options.env).map(([name, value]) => `${name}=${value}`), command, ...args,
+    ], options);
+  }
+  if (process.platform === 'win32') return runProcess;
+  throw new Error('Unsupported disposable runner');
+}
+
+async function containsPlaintext(root, keys) {
+  for (const item of await readdir(root, { withFileTypes: true })) {
+    const path = join(root, item.name);
+    if (item.isSymbolicLink()) throw new Error('Unexpected credential-store symlink');
+    if (item.isDirectory()) {
+      if (await containsPlaintext(path, keys)) return true;
+    } else if (item.isFile()) {
+      if ((await stat(path)).size > 2_000_000) throw new Error('Unexpected credential-store file size');
+      const bytes = await readFile(path);
+      if (keys.some(key => bytes.includes(Buffer.from(key)))) return true;
+    }
+  }
+  return false;
+}
+
+export async function storageCandidate({ root, binary, store, execute, session }) {
+  if (!['file', 'keyring'].includes(store)) throw new Error('Unsupported candidate');
+  const keys = { a: 'sk-aaaaaaa-synthetic-aaaaaaaa', b: 'sk-bbbbbbb-synthetic-bbbbbbbb' };
+  const checks = [];
+  const envs = {};
+  const check = (name, passed) => checks.push({ name, status: passed ? 'passed' : 'failed' });
+  for (const name of ['a', 'b']) {
+    const profileRoot = join(root, name);
+    envs[name] = nativeEnvironment(profileRoot, join(root, 'bin'), session);
+    for (const path of [envs[name].HOME, envs[name].CODEX_HOME, envs[name].TMPDIR]) {
+      await mkdir(path, { recursive: true, mode: 0o700 });
+    }
+    await writeFile(join(envs[name].CODEX_HOME, 'config.toml'), `cli_auth_credentials_store = "${store}"\n`, { mode: 0o600 });
+  }
+  const invoke = (name, args, input) => execute(binary, args, {
+    env: envs[name], cwd: envs[name].HOME, input, timeoutMs: 20_000,
+  });
+  for (const name of ['a', 'b']) {
+    const result = await invoke(name, ['login', '--with-api-key'], `${keys[name]}\n`);
+    check(`login-${name}`, result.code === 0);
+  }
+  for (const name of ['a', 'b', 'a']) {
+    check(`isolated-read-${name}`, codexReportsKey(await invoke(name, ['login', 'status']), name.repeat(5)));
+  }
+  for (const name of ['b', 'a']) {
+    check(`replace-with-${name}`, (await invoke('a', ['login', '--with-api-key'], `${keys[name]}\n`)).code === 0);
+    check(`read-replacement-${name}`, codexReportsKey(await invoke('a', ['login', 'status']), name.repeat(5)));
+  }
+  check('other-profile-preserved', codexReportsKey(await invoke('b', ['login', 'status']), 'bbbbb'));
+  for (const name of ['a', 'b']) {
+    const auth = join(envs[name].CODEX_HOME, 'auth.json');
+    const metadata = await stat(auth).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
+    check(`auth-json-${name}`, store === 'file' ? metadata !== null : metadata === null);
+    if (store === 'file' && metadata) {
+      check(`canonical-field-${name}`, JSON.parse(await readFile(auth, 'utf8')).OPENAI_API_KEY === keys[name]);
+      if (process.platform !== 'win32') check(`private-mode-${name}`, (metadata.mode & 0o777) === 0o600);
+    }
+  }
+  if (store === 'keyring') check('no-plaintext-in-runtime-roots', !await containsPlaintext(root, Object.values(keys)));
+  for (const name of ['a', 'b']) {
+    check(`logout-${name}`, (await invoke(name, ['logout'])).code === 0);
+    const result = await invoke(name, ['login', 'status']);
+    check(`logout-cleared-${name}`, result.code !== 0 && /Not logged in/i.test(`${result.stdout}\n${result.stderr}`));
+  }
+  return { store, coverage: 'upstream-offline-storage', aiswAdapter: 'not-tested', providerSession: 'not-tested',
+    status: checks.some(check => check.status === 'failed') ? 'failed' : 'passed', checks };
+}
+
+async function controls(root, execute) {
+  const testRoot = join(root, 'controls');
+  await mkdir(join(testRoot, 'home'), { recursive: true, mode: 0o700 });
+  await mkdir(join(testRoot, 'tmp'), { recursive: true, mode: 0o700 });
+  const env = nativeEnvironment(testRoot, join(root, 'bin'), process.env);
+  const options = { env, cwd: env.HOME, timeoutMs: 10_000 };
+  const node = join(root, 'bin', process.platform === 'win32' ? 'control-node.exe' : 'control-node');
+  const script = 'const net=require("node:net");const s=net.connect({host:process.argv[1],port:Number(process.argv[2])});s.on("connect",()=>{s.destroy();process.exit(0)});s.on("error",()=>process.exit(3));setTimeout(()=>process.exit(4),3000)';
+  let host;
+  let port;
+  let server;
+  if (process.platform === 'win32') {
+    host = process.env.AISW_PROBE_CONTROL_IP;
+    port = '443';
+    if (!/^\d+\.\d+\.\d+\.\d+$/.test(host || '')) throw new Error('Missing firewall control target');
+    if ((await runProcess(process.execPath, ['-e', script, host, port], options)).code !== 0) {
+      throw new Error('Positive network control failed');
+    }
+  } else {
+    server = createServer(socket => socket.end());
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    host = '127.0.0.1';
+    port = String(server.address().port);
+    if ((await runProcess(node, ['-e', script, host, port], options)).code !== 0) {
+      server.close();
+      throw new Error('Positive network control failed');
+    }
+  }
+  try {
+    const result = await execute(node, ['-e', script, host, port], options);
+    if (![3, 4].includes(result.code)) throw new Error('Network isolation control failed');
+  } finally { server?.close(); }
+  if (process.platform !== 'win32') {
+    const sentinel = process.env.AISW_REAL_HOME_SENTINEL;
+    if (!sentinel?.startsWith(process.platform === 'darwin' ? '/Users/' : '/home/')) throw new Error('Missing real-home control');
+    const result = await execute(node, ['-e', 'try{require("node:fs").readFileSync(process.argv[1]);process.exit(0)}catch{process.exit(3)}', sentinel], options);
+    if (result.code !== 3) throw new Error('Real-home isolation control failed');
+  }
+}
+
+async function probe(root) {
+  const execute = offlineExecutor(root);
+  await controls(root, execute);
+  const reports = [];
+  for (const version of versions) {
+    for (const store of ['file', 'keyring']) {
+      try {
+        const result = await storageCandidate({ root: join(root, `${version}-${store}`), store,
+          binary: join(root, 'bin', `codex-${version}${process.platform === 'win32' ? '.exe' : ''}`),
+          execute, session: process.env });
+        reports.push({ version, ...result });
+      } catch (error) {
+        reports.push({ version, store, status: 'failed', reason: error.message === 'Probe timed out' ? 'process-timeout' : 'probe-error' });
+      }
+    }
+  }
+  const report = { platform: process.platform, arch: process.arch, commit: process.env.GITHUB_SHA,
+    networkControl: 'passed', nativeStore: 'disposable-runner', reports };
+  await writeFile(join(root, 'reports/storage.json'), JSON.stringify(report, null, 2));
+  if (reports.some(report => report.status !== 'passed')) process.exitCode = 1;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (process.env.GITHUB_ACTIONS !== 'true' || process.env.AISW_DISPOSABLE_STORE_PROBE !== '1') {
+    throw new Error('Native-store probes are restricted to disposable GitHub runners');
+  }
+  const [mode, root] = process.argv.slice(2);
+  if (!root || !['acquire', 'probe'].includes(mode)) throw new Error('Expected acquire|probe and a disposable root');
+  await (mode === 'acquire' ? acquire(root) : probe(root));
+}
