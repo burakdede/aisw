@@ -103,3 +103,22 @@ artifacts are retained for 14 days. A failed acquisition or incomplete audit
 is a failed experiment, not evidence that native authentication is broken.
 Inspect the individual checks and distinguish upstream storage capability
 from AISW integration and provider acceptance, which remain separate gates.
+
+## Gemini released-reader harness
+
+`gemini_reader.mjs` discovers the actual settings and credential modules from
+the verified npm package's runtime entrypoint. It rejects missing/ambiguous
+bindings, oversized source and paths escaping the package. A temporary copy
+adds one export for the released private credential-cache reader; its function
+body is unchanged. Original/instrumented hashes are recorded and original
+modules are checked again during cleanup.
+
+The inspection helper requires an explicit offline executor. It uses Gemini's
+own folder-trust API for an empty fixture workspace, then calls the released
+settings/environment and credential readers. Output is bounded and reduced
+to validated booleans. Actual 0.59.0 and 0.73.0 packages have passed API-key and
+OAuth-cache selection checks in isolated homes. This primitive does not yet
+certify AISW switching or paid provider acceptance. Optional native npm add-ons
+were omitted, and encrypted Gemini storage remains outside AISW's file-backed
+auth contract. The full compatibility workflow must run the switching cases
+before promoting a baseline.
