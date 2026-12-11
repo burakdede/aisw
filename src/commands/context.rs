@@ -339,29 +339,6 @@ fn use_context(_args: ContextUseArgs, _home: &Path) -> Result<()> {
         bail!("context '{}' has no tool mappings.", args.context_name);
     }
 
-    if args.emit_env {
-        for switch in &switches {
-            let _ = apply_resolved_profile_switch(switch, true, home, &user_home)?;
-        }
-        let activations = switches
-            .iter()
-            .map(|switch| {
-                (
-                    switch.tool,
-                    switch.profile_name.clone(),
-                    switch
-                        .tool
-                        .supports_state_mode()
-                        .then_some(switch.state_mode),
-                )
-            })
-            .collect::<Vec<_>>();
-        store.activate_profiles(&activations)?;
-        return Ok(());
-    }
-
-    let before_backup_ids = backup_ids_for(home, None)?;
-    let snapshots = snapshot_live_state_for_context(&switches, &user_home)?;
     let activations = switches
         .iter()
         .map(|switch| {
@@ -375,10 +352,18 @@ fn use_context(_args: ContextUseArgs, _home: &Path) -> Result<()> {
             )
         })
         .collect::<Vec<_>>();
+    if args.emit_env {
+        return crate::commands::use_::emit_profile_switches(&switches, home, &user_home, || {
+            store.activate_profiles(&activations).map(|_| ())
+        });
+    }
+
+    let before_backup_ids = backup_ids_for(home, None)?;
+    let snapshots = snapshot_live_state_for_context(&switches, &user_home)?;
 
     let apply_result = (|| -> Result<()> {
         for switch in &switches {
-            let _ = apply_resolved_profile_switch(switch, false, home, &user_home)?;
+            let _ = apply_resolved_profile_switch(switch, home, &user_home)?;
         }
         store.activate_profiles(&activations)?;
         Ok(())
@@ -547,6 +532,7 @@ pub(crate) enum LiveStateSnapshot {
         oauth_account_metadata: Option<Vec<u8>>,
     },
     Codex {
+        dir: std::path::PathBuf,
         files: Vec<FileSnapshot>,
     },
     Gemini {
@@ -584,12 +570,7 @@ pub(crate) fn snapshot_live_state_for_context(
                 )
                 .unwrap_or(None),
             },
-            Tool::Codex => LiveStateSnapshot::Codex {
-                files: vec![
-                    snapshot_file(user_home.join(".codex").join("auth.json"))?,
-                    snapshot_file(user_home.join(".codex").join("config.toml"))?,
-                ],
-            },
+            Tool::Codex => snapshot_codex_runtime(auth::codex::live_dir(user_home))?,
             Tool::Gemini => {
                 let dir = user_home.join(".gemini");
                 LiveStateSnapshot::Gemini {
@@ -623,7 +604,7 @@ pub(crate) fn restore_live_state_for_context(
                 oauth_account_metadata.clone(),
                 user_home,
             )?,
-            LiveStateSnapshot::Codex { files } => restore_file_snapshots(user_home, files)?,
+            LiveStateSnapshot::Codex { dir, files } => restore_file_snapshots(dir, files)?,
             LiveStateSnapshot::Gemini { dir, files } => {
                 restore_regular_files(user_home, dir, files)?
             }
@@ -633,6 +614,16 @@ pub(crate) fn restore_live_state_for_context(
         }
     }
     Ok(())
+}
+
+pub(crate) fn snapshot_codex_runtime(dir: std::path::PathBuf) -> Result<LiveStateSnapshot> {
+    let mut files = Vec::new();
+    for name in ["auth.json", "config.toml"] {
+        let path = dir.join(name);
+        crate::live_apply::validate_live_path(&dir, &path)?;
+        files.push(snapshot_file(path)?);
+    }
+    Ok(LiveStateSnapshot::Codex { dir, files })
 }
 
 fn snapshot_file(path: std::path::PathBuf) -> Result<FileSnapshot> {

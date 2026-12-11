@@ -90,7 +90,12 @@ impl BackupManager {
             .with_context(|| format!("could not create backup directory {}", dest.display()))?;
 
         let result = (|| {
-            copy_profile_tree(profile_dir, &dest)?;
+            copy_profile_tree(
+                profile_dir,
+                &dest,
+                tool == Tool::Codex
+                    && profile_meta.credential_backend == CredentialBackend::SystemKeyring,
+            )?;
 
             write_metadata(
                 &dest.join(METADATA_FILE),
@@ -517,8 +522,15 @@ fn restore_snapshot(snapshot: &RestoreSnapshot, profile_store: &ProfileStore) ->
     Ok(())
 }
 
-fn copy_profile_tree(src_root: &Path, dest_root: &Path) -> Result<()> {
+fn copy_profile_tree(
+    src_root: &Path,
+    dest_root: &Path,
+    skip_codex_runtime_auth: bool,
+) -> Result<()> {
     for file in crate::auth::files::list_regular_files_recursive(src_root)? {
+        if skip_codex_runtime_auth && file.file_name == "auth.json" {
+            continue;
+        }
         let relative = file.file_name.to_string_lossy().into_owned();
         let dst = dest_root.join(&relative);
         if let Some(parent) = dst.parent() {
