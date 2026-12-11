@@ -26,7 +26,7 @@ test('extraction selects one member and cleans partial oversized or missing outp
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-function fixture(store, { leak = false, wrongProfile = false, runtimeLink = false } = {}) {
+function fixture(store, { leak = false, wrongProfile = false, runtimeLink = false, linkTarget } = {}) {
   const credentials = new Map();
   return async (binary, args, { env, input }) => {
     assert.equal(env.AISW_KEYRING_TEST_DIR, undefined);
@@ -44,6 +44,7 @@ function fixture(store, { leak = false, wrongProfile = false, runtimeLink = fals
         await writeFile(join(root, 'auth.json'), JSON.stringify({ OPENAI_API_KEY: input.trim() }), { mode: 0o600 });
       } else if (leak) await writeFile(join(root, 'unexpected-secret'), input.trim());
       if (runtimeLink) await symlink('config.toml', join(root, 'runtime-link')).catch(error => { if (error.code !== 'EEXIST') throw error; });
+      if (linkTarget) await symlink(linkTarget, join(root, 'apply_patch')).catch(error => { if (error.code !== 'EEXIST') throw error; });
       return { code: 0, stdout: '', stderr: '' };
     }
     const key = credentials.get(root);
@@ -101,5 +102,48 @@ test('native scan failures preserve prior checks and still clean native logins',
     assert(report.checks.some(check => check.name === 'login-a' && check.status === 'passed'));
     assert(report.checks.some(check => check.name === 'logout-cleared-a' && check.status === 'passed'));
     assert(!JSON.stringify(report).includes(root));
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('native audit permits Codex aliases only to its unchanged executable', { skip: process.platform === 'win32' }, async () => {
+  const root = await mkdtemp(join(tmpdir(), 'aisw-alias-test-'));
+  try {
+    const binary = join(root, 'verified-codex');
+    const other = join(root, 'other-file');
+    await writeFile(binary, 'verified executable fixture');
+    await writeFile(other, 'outside runtime root');
+    for (const [name, linkTarget] of [['valid', binary], ['invalid', other]]) {
+      const report = await storageCandidate({ root: join(root, name), store: 'keyring', binary, execute: fixture('keyring', { linkTarget }), session });
+      assert.equal(report.status, name === 'valid' ? 'passed' : 'failed');
+      assert(report.checks.some(check => check.name === 'verified-executable-unchanged' && check.status === 'passed'));
+      if (name === 'invalid') assert.equal(report.reason, 'runtime-symlink');
+    }
+    const invoke = fixture('keyring', { linkTarget: binary });
+    const changed = await storageCandidate({ root: join(root, 'changed'), store: 'keyring', binary, session,
+      execute: async (...args) => {
+        if (args[1][0] === 'logout') await writeFile(binary, 'changed executable fixture');
+        return invoke(...args);
+      } });
+    assert.equal(changed.status, 'failed');
+    assert(changed.checks.some(check => check.name === 'verified-executable-unchanged' && check.status === 'failed'));
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('native failures expose numeric OS codes without raw credential output', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'aisw-error-code-test-'));
+  try {
+    const invoke = fixture('keyring');
+    const report = await storageCandidate({ root, store: 'keyring', binary: 'fixture', session,
+      execute: async (...args) => {
+        const result = await invoke(...args);
+        return args[1].includes('--with-api-key')
+          ? { code: 1, stdout: '', stderr: 'Keychain failed (-25293) sk-aaaaaaa-synthetic-aaaaaaaa' } : result;
+      } });
+    assert.equal(report.status, 'failed');
+    const check = report.checks.find(check => check.name === 'login-a');
+    assert.equal(check.osStatus, -25293);
+    assert.equal(check.exitCode, 1);
+    assert(!JSON.stringify(report).includes('synthetic'));
+    assert(!JSON.stringify(report).includes('Keychain failed'));
   } finally { await rm(root, { recursive: true, force: true }); }
 });

@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
-import { createWriteStream } from 'node:fs';
-import { chmod, copyFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { randomUUID } from 'node:crypto';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { chmod, copyFile, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
 import { createServer } from 'node:net';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -100,14 +100,23 @@ export function offlineExecutor(root) {
   throw new Error('Unsupported disposable runner');
 }
 
-async function containsPlaintext(root, keys, base = root) {
+async function fileDigest(path) {
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(path)) hash.update(chunk);
+  return hash.digest('hex');
+}
+
+async function containsPlaintext(root, keys, allowedExecutable, base = root) {
   for (const item of await readdir(root, { withFileTypes: true })) {
     const path = join(root, item.name);
     if (item.isSymbolicLink()) {
+      // Codex arg0 dispatch aliases point to the verified executable, not auth.
+      if (allowedExecutable && ['apply_patch', 'applypatch', 'codex-linux-sandbox'].includes(item.name)
+          && await realpath(path) === allowedExecutable) continue;
       throw Object.assign(new Error('Unexpected credential-store symlink'), { reason: 'runtime-symlink', path: relative(base, path) });
     }
     if (item.isDirectory()) {
-      if (await containsPlaintext(path, keys, base)) return true;
+      if (await containsPlaintext(path, keys, allowedExecutable, base)) return true;
     } else if (item.isFile()) {
       if ((await stat(path)).size > 2_000_000) {
         throw Object.assign(new Error('Unexpected credential-store file size'), { reason: 'runtime-file-size', path: relative(base, path) });
@@ -124,7 +133,13 @@ export async function storageCandidate({ root, binary, store, execute, session }
   const keys = { a: 'sk-aaaaaaa-synthetic-aaaaaaaa', b: 'sk-bbbbbbb-synthetic-bbbbbbbb' };
   const checks = [];
   const envs = {};
-  const check = (name, passed) => checks.push({ name, status: passed ? 'passed' : 'failed' });
+  const executable = await realpath(binary).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
+  const digest = executable ? await fileDigest(executable) : undefined;
+  const check = (name, passed, result) => {
+    const code = result && /(?:^|[^\d])(-\d{4,6})(?!\d)/.exec(`${result.stdout}\n${result.stderr}`)?.[1];
+    checks.push({ name, status: passed ? 'passed' : 'failed',
+      ...(!passed && result ? { exitCode: result.code, osStatus: code ? Number(code) : undefined } : {}) });
+  };
   for (const name of ['a', 'b']) {
     const profileRoot = join(root, name);
     envs[name] = nativeEnvironment(profileRoot, join(root, 'bin'), session);
@@ -138,7 +153,7 @@ export async function storageCandidate({ root, binary, store, execute, session }
   });
   for (const name of ['a', 'b']) {
     const result = await invoke(name, ['login', '--with-api-key'], `${keys[name]}\n`);
-    check(`login-${name}`, result.code === 0);
+    check(`login-${name}`, result.code === 0, result);
   }
   for (const name of ['a', 'b', 'a']) {
     check(`isolated-read-${name}`, codexReportsKey(await invoke(name, ['login', 'status']), name.repeat(5)));
@@ -159,7 +174,7 @@ export async function storageCandidate({ root, binary, store, execute, session }
   }
   let auditFailure;
   if (store === 'keyring') {
-    try { check('no-plaintext-in-runtime-roots', !await containsPlaintext(root, Object.values(keys))); }
+    try { check('no-plaintext-in-runtime-roots', !await containsPlaintext(root, Object.values(keys), executable)); }
     catch (error) {
       auditFailure = { reason: error.reason || 'runtime-scan-error', path: error.path,
         errorCode: /^[A-Z_]{1,30}$/.test(error.code || '') ? error.code : undefined };
@@ -171,6 +186,7 @@ export async function storageCandidate({ root, binary, store, execute, session }
     const result = await invoke(name, ['login', 'status']);
     check(`logout-cleared-${name}`, result.code !== 0 && /Not logged in/i.test(`${result.stdout}\n${result.stderr}`));
   }
+  if (executable) check('verified-executable-unchanged', await fileDigest(executable) === digest);
   return { store, coverage: 'upstream-offline-storage', aiswAdapter: 'not-tested', providerSession: 'not-tested',
     status: checks.some(check => check.status === 'failed') ? 'failed' : 'passed', checks, ...auditFailure };
 }
