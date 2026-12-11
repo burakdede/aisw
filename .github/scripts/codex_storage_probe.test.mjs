@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { extractExecutable, nativeEnvironment, storageCandidate } from './codex_storage_probe.mjs';
+import { extractExecutable, failureDiagnostic, nativeEnvironment, offlineExecutor, storageCandidate } from './codex_storage_probe.mjs';
 
 const session = { DBUS_SESSION_BUS_ADDRESS: 'unix:path=/tmp/aisw-disposable-test' };
 
@@ -26,7 +26,7 @@ test('extraction selects one member and cleans partial oversized or missing outp
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-function fixture(store, { leak = false, wrongProfile = false, runtimeLink = false, linkTarget } = {}) {
+function fixture(store, { leak = false, wrongProfile = false, runtimeLink = false, linkTarget, linkName = 'apply_patch' } = {}) {
   const credentials = new Map();
   return async (binary, args, { env, input }) => {
     assert.equal(env.AISW_KEYRING_TEST_DIR, undefined);
@@ -44,7 +44,7 @@ function fixture(store, { leak = false, wrongProfile = false, runtimeLink = fals
         await writeFile(join(root, 'auth.json'), JSON.stringify({ OPENAI_API_KEY: input.trim() }), { mode: 0o600 });
       } else if (leak) await writeFile(join(root, 'unexpected-secret'), input.trim());
       if (runtimeLink) await symlink('config.toml', join(root, 'runtime-link')).catch(error => { if (error.code !== 'EEXIST') throw error; });
-      if (linkTarget) await symlink(linkTarget, join(root, 'apply_patch')).catch(error => { if (error.code !== 'EEXIST') throw error; });
+      if (linkTarget) await symlink(linkTarget, join(root, linkName)).catch(error => { if (error.code !== 'EEXIST') throw error; });
       return { code: 0, stdout: '', stderr: '' };
     }
     const key = credentials.get(root);
@@ -62,6 +62,30 @@ test('native probe removes managed test-store transport and ambient credentials'
     assert.throws(() => nativeEnvironment('/tmp/probe', '/tmp/bin', {}), /disposable/);
     assert.throws(() => nativeEnvironment('/tmp/probe', '/tmp/bin', { DBUS_SESSION_BUS_ADDRESS: 'tcp:host=remote' }), /disposable/);
   }
+});
+
+test('native executor cannot be selected accidentally on a developer machine', () => {
+  const previous = process.env.AISW_DISPOSABLE_STORE_PROBE;
+  delete process.env.AISW_DISPOSABLE_STORE_PROBE;
+  try { assert.throws(() => offlineExecutor(tmpdir()), /disposable hosted runner/); }
+  finally {
+    if (previous === undefined) delete process.env.AISW_DISPOSABLE_STORE_PROBE;
+    else process.env.AISW_DISPOSABLE_STORE_PROBE = previous;
+  }
+});
+
+test('failure diagnostics redact fixture keys and paths before truncating', () => {
+  const key = 'sk-aaaaaaa-synthetic-aaaaaaaa';
+  const output = failureDiagnostic({ code: 1, stdout: 'unrelated credential log',
+    stderr: `Error saving credentials: (-25293) ${key} fixture-token /tmp/probe/auth.json /Users/runner/Library/Keychains/login.keychain-db ${'x'.repeat(500)}`,
+  }, '/tmp/probe', [key, 'fixture-token']);
+  assert.equal(output.osStatus, -25293);
+  assert.equal(output.exitCode, 1);
+  for (const secret of [key, 'fixture-token', '/tmp/probe', '/Users/runner', 'unrelated credential log']) {
+    assert(!output.message.includes(secret));
+  }
+  assert(output.message.length <= 320);
+  assert.equal(failureDiagnostic({ code: 1, stdout: 'raw unexpected output', stderr: '' }, '/tmp/probe', []).message, undefined);
 });
 
 for (const store of ['file', 'keyring']) {
@@ -112,9 +136,10 @@ test('native audit permits Codex aliases only to its unchanged executable', { sk
     const other = join(root, 'other-file');
     await writeFile(binary, 'verified executable fixture');
     await writeFile(other, 'outside runtime root');
-    for (const [name, linkTarget] of [['valid', binary], ['invalid', other]]) {
-      const report = await storageCandidate({ root: join(root, name), store: 'keyring', binary, execute: fixture('keyring', { linkTarget }), session });
-      assert.equal(report.status, name === 'valid' ? 'passed' : 'failed');
+    for (const [name, linkTarget] of [['apply_patch', binary], ['applypatch', binary], ['codex-linux-sandbox', binary], ['codex-execve-wrapper', binary], ['invalid', other]]) {
+      const linkName = name === 'invalid' ? 'apply_patch' : name;
+      const report = await storageCandidate({ root: join(root, name), store: 'keyring', binary, execute: fixture('keyring', { linkTarget, linkName }), session });
+      assert.equal(report.status, name === 'invalid' ? 'failed' : 'passed');
       assert(report.checks.some(check => check.name === 'verified-executable-unchanged' && check.status === 'passed'));
       if (name === 'invalid') assert.equal(report.reason, 'runtime-symlink');
     }

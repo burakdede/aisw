@@ -85,8 +85,16 @@ export function nativeEnvironment(root, bin, session = {}) {
 }
 
 export function offlineExecutor(root) {
+  if (process.env.GITHUB_ACTIONS !== 'true' || process.env.AISW_DISPOSABLE_STORE_PROBE !== '1') {
+    throw new Error('Native-store executors require a disposable hosted runner');
+  }
   if (process.platform === 'darwin') {
-    const policy = '(version 1) (allow default) (deny network*) (deny file-read* file-write* (subpath "/Users"))';
+    const home = process.env.HOME;
+    if (!/^\/Users\/[A-Za-z0-9._-]+$/.test(home || '')) throw new Error('Unexpected hosted macOS home');
+    const policy = `(version 1) (allow default) (deny network*)
+      (deny file-read* file-write* (subpath "/Users"))
+      (allow file-read* file-write* (subpath ${JSON.stringify(join(home, 'Library/Keychains'))}))
+      (allow file-read* (subpath ${JSON.stringify(join(home, 'Library/Preferences'))}))`;
     return (command, args, options) => runProcess('/usr/bin/sandbox-exec', ['-p', policy, command, ...args], options);
   }
   if (process.platform === 'linux') {
@@ -111,7 +119,7 @@ async function containsPlaintext(root, keys, allowedExecutable, base = root) {
     const path = join(root, item.name);
     if (item.isSymbolicLink()) {
       // Codex arg0 dispatch aliases point to the verified executable, not auth.
-      if (allowedExecutable && ['apply_patch', 'applypatch', 'codex-linux-sandbox'].includes(item.name)
+      if (allowedExecutable && ['apply_patch', 'applypatch', 'codex-linux-sandbox', 'codex-execve-wrapper'].includes(item.name)
           && await realpath(path) === allowedExecutable) continue;
       throw Object.assign(new Error('Unexpected credential-store symlink'), { reason: 'runtime-symlink', path: relative(base, path) });
     }
@@ -128,6 +136,20 @@ async function containsPlaintext(root, keys, allowedExecutable, base = root) {
   return false;
 }
 
+export function failureDiagnostic(result, root, keys) {
+  const text = `${result.stdout}\n${result.stderr}`;
+  const code = /(?:^|[^\d])(-\d{4,6})(?!\d)/.exec(text)?.[1];
+  let message = text.split(/\r?\n/).find(line => /^(?:Error(?: (?:saving|loading|deleting|reading|writing) credentials| logging (?:in|out))?:|security: Sec(?:Keychain|Item)[A-Za-z]+:)/i.test(line));
+  if (message) {
+    for (const key of keys) message = message.split(key).join('<synthetic-key>');
+    message = message.split(root).join('<probe-root>')
+      .replace(/sk-[A-Za-z0-9_-]+/g, '<synthetic-key>')
+      .replace(/\/Users\/[^\s'"`]+/g, '<runner-home-path>')
+      .replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 320);
+  }
+  return { exitCode: result.code, osStatus: code ? Number(code) : undefined, message };
+}
+
 export async function storageCandidate({ root, binary, store, execute, session }) {
   if (!['file', 'keyring'].includes(store)) throw new Error('Unsupported candidate');
   const keys = { a: 'sk-aaaaaaa-synthetic-aaaaaaaa', b: 'sk-bbbbbbb-synthetic-bbbbbbbb' };
@@ -136,9 +158,8 @@ export async function storageCandidate({ root, binary, store, execute, session }
   const executable = await realpath(binary).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
   const digest = executable ? await fileDigest(executable) : undefined;
   const check = (name, passed, result) => {
-    const code = result && /(?:^|[^\d])(-\d{4,6})(?!\d)/.exec(`${result.stdout}\n${result.stderr}`)?.[1];
     checks.push({ name, status: passed ? 'passed' : 'failed',
-      ...(!passed && result ? { exitCode: result.code, osStatus: code ? Number(code) : undefined } : {}) });
+      ...(!passed && result ? failureDiagnostic(result, root, Object.values(keys)) : {}) });
   };
   for (const name of ['a', 'b']) {
     const profileRoot = join(root, name);
@@ -229,11 +250,32 @@ async function controls(root, execute) {
     const result = await execute(node, ['-e', 'try{require("node:fs").readFileSync(process.argv[1]);process.exit(0)}catch{process.exit(3)}', sentinel], options);
     if (result.code !== 3) throw new Error('Real-home isolation control failed');
   }
+  if (process.platform === 'darwin') {
+    const keychain = join(root, 'native.keychain-db');
+    const entry = ['-s', 'aisw-codex-probe-control', '-a', 'synthetic-control'];
+    const added = await execute('/usr/bin/security', ['add-generic-password', ...entry, '-w', 'public-fixture', '-T', '', keychain], options);
+    if (added.code !== 0) {
+      throw Object.assign(new Error('Disposable Keychain write control failed'), { diagnostic: failureDiagnostic(added, root, ['public-fixture']) });
+    }
+    try {
+      const read = await execute('/usr/bin/security', ['find-generic-password', ...entry, '-w', keychain], options);
+      if (read.code !== 0 || read.stdout.trim() !== 'public-fixture') {
+        throw Object.assign(new Error('Disposable Keychain read control failed'), { diagnostic: failureDiagnostic(read, root, ['public-fixture']) });
+      }
+    } finally { await execute('/usr/bin/security', ['delete-generic-password', ...entry, keychain], options); }
+  }
 }
 
 async function probe(root) {
   const execute = offlineExecutor(root);
-  await controls(root, execute);
+  const base = { platform: process.platform, arch: process.arch, commit: process.env.GITHUB_SHA,
+    timestamp: new Date().toISOString(), runUrl: `https://github.com/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}` };
+  try { await controls(root, execute); }
+  catch (error) {
+    const report = { ...base, status: 'failed', reason: 'isolation-control-failure', diagnostic: error.diagnostic, reports: [] };
+    await writeFile(join(root, 'reports/storage.json'), JSON.stringify(report, null, 2));
+    throw new Error('Disposable probe isolation control failed');
+  }
   const reports = [];
   for (const version of versions) {
     for (const store of ['file', 'keyring']) {
@@ -247,7 +289,7 @@ async function probe(root) {
       }
     }
   }
-  const report = { platform: process.platform, arch: process.arch, commit: process.env.GITHUB_SHA,
+  const report = { ...base,
     networkControl: 'passed', nativeStore: 'disposable-runner', reports };
   await writeFile(join(root, 'reports/storage.json'), JSON.stringify(report, null, 2));
   if (reports.some(report => report.status !== 'passed')) process.exitCode = 1;

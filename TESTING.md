@@ -63,15 +63,21 @@ compatibility baseline automatically.
 
 Run native probes only on disposable hosted runners. Linux uses a temporary
 D-Bus secret service and network/mount namespaces; macOS uses a disposable
-default/search-list Keychain and a sandbox; Windows uses a protected private
+default/search-list Keychain and a sandbox that permits the ephemeral runner's
+Keychain and preference paths; Windows uses a protected private
 root and executable firewall rules. Positive and negative controls check
 network isolation before Codex runs. The child environment excludes ambient
 provider/GitHub credentials and AISW's simulated keyring transport. The local
-Node tests use fixtures and never open the native credential store.
+Node tests use fixtures and never open the native credential store. macOS also
+checks a synthetic Keychain write/read independently of Codex. Runtime aliases
+are permitted only when they point to the acquired executable and its digest
+remains unchanged; links to other targets fail the audit.
 
 Artifacts contain only `artifacts.json` (exact versions, official source URLs,
 integrity and downloaded SHA-256) and `storage.json` (AISW commit, platform,
-coverage, individual check results and controlled failure reasons). Native
+coverage, individual check results and controlled failure reasons). A bounded
+credential-operation error may be included after fixture-key and path redaction;
+unrelated output is excluded. Failed isolation controls also produce a report. Native
 stores, auth roots, key values and raw provider logs are excluded. Experiment
 artifacts are retained for 14 days. A failed acquisition or incomplete audit
 is a failed experiment, not evidence that native authentication is broken.
