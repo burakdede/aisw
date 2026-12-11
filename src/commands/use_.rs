@@ -107,25 +107,18 @@ pub(crate) fn run_all_in(
     let before_backup_ids = backup_ids_for(home, None)?;
 
     if emit_env {
-        let mut env_lines = Vec::new();
-        for switch in &switches {
-            let profile_store = prepare_profile_switch(switch, home, user_home)?;
-            env_lines.extend(shell_env_lines(switch, &profile_store, user_home)?);
-        }
-        config_store.activate_profiles(&activation_requests(&switches))?;
-        for line in env_lines {
-            println!("{line}");
-        }
-        return Ok(());
+        return emit_profile_switches(&switches, home, user_home, || {
+            config_store
+                .activate_profiles(&activation_requests(&switches))
+                .map(|_| ())
+        });
     }
 
     let snapshots =
         crate::commands::context::snapshot_live_state_for_context(&switches, user_home)?;
     let apply_result = (|| -> Result<()> {
         for switch in &switches {
-            warnings.extend(apply_resolved_profile_switch(
-                switch, false, home, user_home,
-            )?);
+            warnings.extend(apply_resolved_profile_switch(switch, home, user_home)?);
         }
         config_store.activate_profiles(&activation_requests(&switches))?;
         Ok(())
@@ -235,11 +228,13 @@ fn apply_and_activate_profile_switch<F>(
 where
     F: FnOnce() -> Result<()>,
 {
-    let snapshots = (!emit_env)
-        .then(|| snapshot_live_state_for_context(std::slice::from_ref(resolved), user_home))
-        .transpose()?;
+    if emit_env {
+        emit_profile_switches(std::slice::from_ref(resolved), home, user_home, activate)?;
+        return Ok(Vec::new());
+    }
+    let snapshots = snapshot_live_state_for_context(std::slice::from_ref(resolved), user_home)?;
     let switch_result = (|| -> Result<Vec<String>> {
-        let warnings = apply_resolved_profile_switch(resolved, emit_env, home, user_home)?;
+        let warnings = apply_resolved_profile_switch(resolved, home, user_home)?;
         activate()?;
         Ok(warnings)
     })();
@@ -247,13 +242,10 @@ where
     let warnings = match switch_result {
         Ok(warnings) => warnings,
         Err(err) => {
-            if let Some(snapshots) = snapshots {
-                return match restore_live_state_for_context(&snapshots, user_home) {
-                    Ok(()) => Err(err),
-                    Err(rollback_err) => Err(switch_failure_with_rollback_error(err, rollback_err)),
-                };
-            }
-            return Err(err);
+            return match restore_live_state_for_context(&snapshots, user_home) {
+                Ok(()) => Err(err),
+                Err(rollback_err) => Err(switch_failure_with_rollback_error(err, rollback_err)),
+            };
         }
     };
 
@@ -410,7 +402,6 @@ fn validate_state_mode_support(
 
 pub(crate) fn apply_resolved_profile_switch(
     resolved: &ResolvedProfileSwitch,
-    emit_env: bool,
     home: &Path,
     user_home: &Path,
 ) -> Result<Vec<String>> {
@@ -442,71 +433,28 @@ pub(crate) fn apply_resolved_profile_switch(
     }
 
     match resolved.tool {
-        Tool::Claude => match resolved.profile_meta.auth_method {
-            AuthMethod::OAuth => {
-                if emit_env {
-                    auth::claude::emit_shell_env(
-                        &resolved.profile_name,
-                        &profile_store,
-                        resolved.state_mode,
-                    );
-                } else {
-                    if cfg!(target_os = "macos") {
-                        output::print_info(
-                            "Claude on macOS stores live auth in Keychain. Switching this profile may trigger a macOS Keychain prompt so aisw can update Claude's active credentials.",
-                        );
-                        output::print_blank_line();
-                    }
-                    auth::claude::apply_live_credentials(
-                        &profile_store,
-                        &resolved.profile_name,
-                        resolved.profile_meta.credential_backend,
-                        user_home,
-                        resolved.state_mode,
-                    )?;
-                }
+        Tool::Claude => {
+            if cfg!(target_os = "macos") {
+                output::print_info(
+                    "Claude on macOS stores live auth in Keychain. Switching this profile may trigger a macOS Keychain prompt so aisw can update Claude's active credentials.",
+                );
+                output::print_blank_line();
             }
-            AuthMethod::ApiKey => {
-                if emit_env {
-                    auth::claude::emit_shell_env(
-                        &resolved.profile_name,
-                        &profile_store,
-                        resolved.state_mode,
-                    );
-                } else {
-                    if cfg!(target_os = "macos") {
-                        output::print_info(
-                            "Claude on macOS stores live auth in Keychain. Switching this profile may trigger a macOS Keychain prompt so aisw can update Claude's active credentials.",
-                        );
-                        output::print_blank_line();
-                    }
-                    auth::claude::apply_live_credentials(
-                        &profile_store,
-                        &resolved.profile_name,
-                        resolved.profile_meta.credential_backend,
-                        user_home,
-                        resolved.state_mode,
-                    )?;
-                }
-            }
-        },
+            auth::claude::apply_live_credentials(
+                &profile_store,
+                &resolved.profile_name,
+                resolved.profile_meta.credential_backend,
+                user_home,
+                resolved.state_mode,
+            )?;
+        }
         Tool::Codex => match resolved.profile_meta.auth_method {
-            AuthMethod::OAuth => {
-                if emit_env {
-                    auth::codex::emit_shell_env(
-                        &resolved.profile_name,
-                        &profile_store,
-                        resolved.state_mode,
-                    );
-                } else {
-                    auth::codex::apply_live_credentials(
-                        &profile_store,
-                        &resolved.profile_name,
-                        resolved.profile_meta.credential_backend,
-                        user_home,
-                    )?;
-                }
-            }
+            AuthMethod::OAuth => auth::codex::apply_live_credentials(
+                &profile_store,
+                &resolved.profile_name,
+                resolved.profile_meta.credential_backend,
+                user_home,
+            )?,
             AuthMethod::ApiKey => {
                 if resolved.profile_meta.credential_backend == CredentialBackend::File {
                     auth::codex::prepare_file_api_key_profile(
@@ -514,25 +462,12 @@ pub(crate) fn apply_resolved_profile_switch(
                         &resolved.profile_name,
                     )?;
                 }
-                if emit_env {
-                    match resolved.state_mode {
-                        StateMode::Isolated => auth::codex::emit_shell_env(
-                            &resolved.profile_name,
-                            &profile_store,
-                            resolved.state_mode,
-                        ),
-                        StateMode::Shared => {
-                            crate::auth::files::emit_unset("CODEX_HOME");
-                        }
-                    }
-                } else {
-                    auth::codex::apply_api_key_live_credentials(
-                        &profile_store,
-                        &resolved.profile_name,
-                        resolved.profile_meta.credential_backend,
-                        user_home,
-                    )?;
-                }
+                auth::codex::apply_api_key_live_credentials(
+                    &profile_store,
+                    &resolved.profile_name,
+                    resolved.profile_meta.credential_backend,
+                    user_home,
+                )?;
             }
         },
         Tool::Gemini => {
@@ -540,51 +475,27 @@ pub(crate) fn apply_resolved_profile_switch(
             std::fs::create_dir_all(&gemini_dir)
                 .with_context(|| format!("could not create {}", gemini_dir.display()))?;
             match resolved.profile_meta.auth_method {
-                AuthMethod::ApiKey => {
-                    if emit_env {
-                        let key =
-                            auth::gemini::read_api_key(&profile_store, &resolved.profile_name)?;
-                        crate::auth::files::emit_export("GEMINI_API_KEY", &key);
-                    } else {
-                        auth::gemini::apply_env_file(
-                            &profile_store,
-                            &resolved.profile_name,
-                            &gemini_dir.join(".env"),
-                        )?;
-                    }
-                }
-                AuthMethod::OAuth => {
-                    if emit_env {
-                        crate::auth::files::emit_unset("GEMINI_API_KEY");
-                    } else {
-                        auth::gemini::apply_token_cache(
-                            &profile_store,
-                            &resolved.profile_name,
-                            &gemini_dir,
-                        )?;
-                    }
-                }
-            }
-        }
-        Tool::Antigravity => {
-            if emit_env {
-                auth::antigravity::emit_shell_env(
+                AuthMethod::ApiKey => auth::gemini::apply_env_file(
                     &profile_store,
                     &resolved.profile_name,
-                    resolved.profile_meta.auth_method,
-                    resolved.profile_meta.credential_backend,
-                )?;
-            } else if resolved.profile_meta.auth_method == AuthMethod::ApiKey {
-                auth::antigravity::apply_api_key_settings(user_home)?;
-            } else {
-                auth::antigravity::apply_live_credentials(
+                    &gemini_dir.join(".env"),
+                )?,
+                AuthMethod::OAuth => auth::gemini::apply_token_cache(
                     &profile_store,
                     &resolved.profile_name,
-                    resolved.profile_meta.credential_backend,
-                    user_home,
-                )?;
+                    &gemini_dir,
+                )?,
             }
         }
+        Tool::Antigravity => match resolved.profile_meta.auth_method {
+            AuthMethod::ApiKey => auth::antigravity::apply_api_key_settings(user_home)?,
+            AuthMethod::OAuth => auth::antigravity::apply_live_credentials(
+                &profile_store,
+                &resolved.profile_name,
+                resolved.profile_meta.credential_backend,
+                user_home,
+            )?,
+        },
     }
 
     Ok(warnings)
@@ -619,13 +530,66 @@ fn prepare_profile_switch(
             ));
         }
     }
-    if resolved.tool == Tool::Codex
-        && resolved.profile_meta.auth_method == AuthMethod::ApiKey
-        && resolved.profile_meta.credential_backend == CredentialBackend::File
-    {
-        auth::codex::prepare_file_api_key_profile(&profile_store, &resolved.profile_name)?;
+    if resolved.tool == Tool::Codex {
+        if resolved.state_mode == StateMode::Isolated {
+            auth::codex::prepare_isolated_credentials(
+                &profile_store,
+                &resolved.profile_name,
+                resolved.profile_meta.auth_method,
+                resolved.profile_meta.credential_backend,
+            )?;
+        } else if resolved.profile_meta.auth_method == AuthMethod::ApiKey
+            && resolved.profile_meta.credential_backend == CredentialBackend::File
+        {
+            auth::codex::prepare_file_api_key_profile(&profile_store, &resolved.profile_name)?;
+        }
     }
     Ok(profile_store)
+}
+
+pub(crate) fn emit_profile_switches<F>(
+    switches: &[ResolvedProfileSwitch],
+    home: &Path,
+    user_home: &Path,
+    activate: F,
+) -> Result<()>
+where
+    F: FnOnce() -> Result<()>,
+{
+    let profile_store = ProfileStore::new(home);
+    let mut snapshots = std::collections::HashMap::new();
+    for switch in switches {
+        if switch.tool == Tool::Codex && switch.state_mode == StateMode::Isolated {
+            snapshots.insert(
+                Tool::Codex,
+                crate::commands::context::snapshot_codex_runtime(
+                    profile_store.validated_profile_dir(Tool::Codex, &switch.profile_name)?,
+                )?,
+            );
+        }
+    }
+    let result = (|| {
+        let mut lines = Vec::new();
+        for switch in switches {
+            let profile_store = prepare_profile_switch(switch, home, user_home)?;
+            lines.extend(shell_env_lines(switch, &profile_store, user_home)?);
+        }
+        activate()?;
+        Ok::<_, anyhow::Error>(lines)
+    })();
+    let lines = match result {
+        Ok(lines) => lines,
+        Err(error) => {
+            return match restore_live_state_for_context(&snapshots, user_home) {
+                Ok(()) => Err(error),
+                Err(rollback) => Err(switch_failure_with_rollback_error(error, rollback)),
+            };
+        }
+    };
+    for line in lines {
+        println!("{line}");
+    }
+    Ok(())
 }
 
 fn shell_env_lines(
@@ -670,7 +634,17 @@ fn shell_env_lines(
                 AuthMethod::OAuth => vec![crate::auth::files::unset_line("GEMINI_API_KEY")],
             }
         }
-        Tool::Antigravity => Vec::new(),
+        Tool::Antigravity => match resolved.profile_meta.auth_method {
+            AuthMethod::ApiKey => vec![crate::auth::files::export_line(
+                "GEMINI_API_KEY",
+                &auth::antigravity::read_api_key(
+                    profile_store,
+                    &resolved.profile_name,
+                    resolved.profile_meta.credential_backend,
+                )?,
+            )],
+            AuthMethod::OAuth => Vec::new(),
+        },
     };
     Ok(lines)
 }

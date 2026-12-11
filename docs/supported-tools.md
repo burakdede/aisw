@@ -86,6 +86,8 @@ Supported Codex auth models in `aisw`:
 
 Codex supports native `file`, `keyring`, `auto`, and `ephemeral` storage. aisw imports readable `auth.json` and uses upstream file storage for its supported profiles. A managed aisw profile may keep its own secret in the system keyring, but that is separate from Codex's native keyring. Native keyring-only and ephemeral sessions are not imported; `auto` is importable only when it has produced the file fallback.
 
+Isolated activation prepares the selected profile's private runtime `auth.json` before exporting `CODEX_HOME`, including for managed keyring profiles. This plaintext runtime copy can persist after Codex exits. Keyring-backed backups retain the managed keyring snapshot rather than copying the runtime credential file.
+
 ### Gemini CLI
 
 | Platform | Live credential location | Keyring |

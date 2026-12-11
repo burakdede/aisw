@@ -26,7 +26,7 @@ const OAUTH_TIMEOUT: Duration = Duration::from_secs(120);
 const POLL_INTERVAL: Duration = Duration::from_millis(500);
 const OAUTH_CAPTURE_DIR: &str = ".oauth-capture";
 
-fn live_dir(user_home: &Path) -> PathBuf {
+pub(crate) fn live_dir(user_home: &Path) -> PathBuf {
     std::env::var_os("CODEX_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| user_home.join(".codex"))
@@ -664,6 +664,23 @@ pub(crate) fn prepare_file_api_key_profile(profile_store: &ProfileStore, name: &
     Ok(())
 }
 
+pub(crate) fn prepare_isolated_credentials(
+    profile_store: &ProfileStore,
+    name: &str,
+    auth_method: AuthMethod,
+    backend: CredentialBackend,
+) -> Result<()> {
+    let stored = read_stored_credentials(profile_store, name, backend)?;
+    let auth = match auth_method {
+        AuthMethod::ApiKey => canonical_api_key_auth(&stored)?,
+        AuthMethod::OAuth => stored,
+    };
+    apply_auth_bytes_at(
+        auth,
+        &profile_store.validated_profile_dir(Tool::Codex, name)?,
+    )
+}
+
 fn read_stored_credentials(
     profile_store: &ProfileStore,
     name: &str,
@@ -706,15 +723,19 @@ pub(crate) fn apply_api_key_live_credentials(
 
 fn apply_auth_bytes(auth_bytes: Vec<u8>, user_home: &Path) -> Result<()> {
     let live_dir = live_dir(user_home);
-    std::fs::create_dir_all(&live_dir)
+    apply_auth_bytes_at(auth_bytes, &live_dir)
+}
+
+fn apply_auth_bytes_at(auth_bytes: Vec<u8>, live_dir: &Path) -> Result<()> {
+    std::fs::create_dir_all(live_dir)
         .with_context(|| format!("could not create {}", live_dir.display()))?;
 
-    let auth_dest = live_auth_path(user_home);
-    let config_dest = live_config_path(user_home);
-    let config_bytes = desired_live_file_store_config(user_home)?.into_bytes();
+    let auth_dest = live_dir.join(AUTH_FILE);
+    let config_dest = live_dir.join(CONFIG_FILE);
+    let config_bytes = desired_file_store_config(&config_dest)?.into_bytes();
 
     crate::live_apply::apply_transaction(
-        user_home,
+        live_dir,
         vec![
             LiveFileChange::write(auth_dest, auth_bytes),
             LiveFileChange::write(config_dest, config_bytes),
@@ -917,53 +938,57 @@ mod sync_tests {
     }
 }
 
-fn desired_live_file_store_config(user_home: &Path) -> Result<String> {
-    let config_dest = live_config_path(user_home);
+fn desired_file_store_config(config_dest: &Path) -> Result<String> {
     if config_dest.exists() {
-        let current = std::fs::read_to_string(&config_dest)
+        let current = std::fs::read_to_string(config_dest)
             .with_context(|| format!("could not read {}", config_dest.display()))?;
-        // Validate before merging: a corrupt config.toml must not be silently
-        // overwritten with a line-merged result that may still be invalid TOML.
-        toml::from_str::<toml::Value>(&current).map_err(|e| {
-            anyhow::anyhow!(
-                "Codex config.toml is not valid TOML — cannot merge required settings.\n  \
-                 Fix or remove {} and retry.\n  ({})",
-                config_dest.display(),
-                e
-            )
-        })?;
-        Ok(merge_file_store_config(&current))
+        merge_file_store_config(&current).map_err(|error| anyhow::anyhow!(
+            "Codex config.toml is not valid TOML — cannot merge required settings.\n  Fix or remove {} and retry.\n  ({error})",
+            config_dest.display(),
+        ))
     } else {
         Ok(CONFIG_TOML_CONTENTS.to_owned())
     }
 }
 
-fn merge_file_store_config(current: &str) -> String {
-    let mut replaced = false;
-    let mut lines = Vec::new();
-    for line in current.lines() {
-        if line.trim_start().starts_with("cli_auth_credentials_store") {
-            lines.push("cli_auth_credentials_store = \"file\"".to_owned());
-            replaced = true;
-        } else {
-            lines.push(line.to_owned());
+fn merge_file_store_config(current: &str) -> Result<String> {
+    let fields: std::collections::BTreeMap<String, toml::Spanned<toml::Value>> =
+        toml::from_str(current)?;
+    if let Some(value) = fields.get("cli_auth_credentials_store") {
+        if !value.get_ref().is_str() {
+            bail!("cli_auth_credentials_store must be a string");
         }
-    }
-    if !replaced {
-        if !current.is_empty() && !current.ends_with('\n') {
-            lines.push(String::new());
+        let mut output = current.to_owned();
+        output.replace_range(value.span(), "\"file\"");
+        if !output.ends_with('\n') {
+            output.push('\n');
         }
-        lines.push("cli_auth_credentials_store = \"file\"".to_owned());
+        return Ok(output);
     }
-    let mut out = lines.join("\n");
-    out.push('\n');
-    out
+    if fields
+        .values()
+        .any(|value| value.get_ref().is_table() || value.get_ref().is_array())
+    {
+        let (prefix, body) = current
+            .strip_prefix('\u{feff}')
+            .map_or(("", current), |body| ("\u{feff}", body));
+        return Ok(format!("{prefix}{CONFIG_TOML_CONTENTS}{body}"));
+    }
+    let separator = if current.is_empty() || current.ends_with('\n') {
+        ""
+    } else {
+        "\n\n"
+    };
+    Ok(format!("{current}{separator}{CONFIG_TOML_CONTENTS}"))
 }
 
 fn config_uses_file_store(contents: &str) -> bool {
-    contents
-        .lines()
-        .any(|line| line.trim() == "cli_auth_credentials_store = \"file\"")
+    toml::from_str::<toml::Table>(contents).is_ok_and(|fields| {
+        fields
+            .get("cli_auth_credentials_store")
+            .and_then(toml::Value::as_str)
+            == Some("file")
+    })
 }
 
 #[cfg(test)]
@@ -1662,7 +1687,7 @@ mod tests {
     #[test]
     fn merge_file_store_config_replaces_existing_key() {
         let input = "model = \"gpt-5.4\"\ncli_auth_credentials_store = \"keyring\"\n";
-        let output = merge_file_store_config(input);
+        let output = merge_file_store_config(input).unwrap();
         assert_eq!(
             output,
             "model = \"gpt-5.4\"\ncli_auth_credentials_store = \"file\"\n"
@@ -1672,7 +1697,7 @@ mod tests {
     #[test]
     fn merge_file_store_config_appends_when_key_absent() {
         let input = "model = \"gpt-5.4\"\n";
-        let output = merge_file_store_config(input);
+        let output = merge_file_store_config(input).unwrap();
         assert_eq!(
             output,
             "model = \"gpt-5.4\"\ncli_auth_credentials_store = \"file\"\n"
@@ -1684,7 +1709,7 @@ mod tests {
         // The function inserts a blank line when the existing content has no trailing
         // newline, to ensure the appended key is separated from the final line.
         let input = "model = \"gpt-5.4\"";
-        let output = merge_file_store_config(input);
+        let output = merge_file_store_config(input).unwrap();
         assert_eq!(
             output,
             "model = \"gpt-5.4\"\n\ncli_auth_credentials_store = \"file\"\n"
@@ -1693,8 +1718,8 @@ mod tests {
 
     #[test]
     fn merge_file_store_config_is_idempotent() {
-        let first = merge_file_store_config("model = \"gpt-5.4\"\n");
-        let second = merge_file_store_config(&first);
+        let first = merge_file_store_config("model = \"gpt-5.4\"\n").unwrap();
+        let second = merge_file_store_config(&first).unwrap();
         assert_eq!(first, second);
     }
 
@@ -1704,6 +1729,16 @@ mod tests {
     fn config_uses_file_store_returns_true_for_file() {
         assert!(config_uses_file_store(
             "cli_auth_credentials_store = \"file\"\n"
+        ));
+    }
+
+    #[test]
+    fn config_uses_file_store_reads_only_the_root_setting() {
+        assert!(config_uses_file_store(
+            "'cli_auth_credentials_store'='file' # managed runtime\n[features]\n"
+        ));
+        assert!(!config_uses_file_store(
+            "[features]\ncli_auth_credentials_store = \"file\"\n"
         ));
     }
 

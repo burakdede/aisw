@@ -128,6 +128,7 @@ On Linux, if the Secret Service daemon is not available at runtime (e.g. headles
 - For API-key profiles, shared mode can unset `CODEX_HOME` and keep the standard Codex directory.
 - For ChatGPT-managed auth, shared mode is intentionally blocked because Codex refreshes that session in place and the resulting refresh/session state is not safely shareable across multiple live owners.
 - AISW-managed keyring snapshots are separate from Codex-native keyring entries. The current live-activation adapter writes Codex file storage; selecting a managed keyring backend does not make native keyring import available.
+- Before emitting an isolated `CODEX_HOME`, AISW prepares the selected profile's runtime `auth.json` and root-level file-storage setting, preserving other configuration. This applies to API keys and OAuth with either managed backend, independently of an inherited `CODEX_HOME`. Exports are buffered until activation metadata commits; failure restores the runtime files. The private plaintext runtime copy can persist after Codex exits and is excluded from keyring-backed backups.
 
 **State mode:** `CODEX_HOME` overrides where Codex reads its entire config and auth state. Isolated mode gives each profile a fully separate Codex environment and is the only supported durable mode for ChatGPT-managed Codex auth.
 
