@@ -77,6 +77,22 @@ user-domain default-Keychain lookup from each isolated home. Runtime aliases
 are permitted only when they point to the acquired executable and its digest
 remains unchanged; links to other targets fail the audit.
 
+The experiment also builds AISW's actual unit-test executable and runs only
+the ignored `native_store_interoperability_probe` test inside those same
+disposable environments. The test refuses to run without hosted-runner flags,
+an explicit native-store opt-in, a marker and contained fixture paths. A local
+invocation must fail at the guard before touching credentials.
+
+For each exact Codex version, Codex writes A and B through stdin; AISW reads
+the actual native entry, alters it to prove Codex consumes AISW writes, then
+restores snapshot A. Windows snapshots the opaque encrypted auth file plus
+its native passphrase; macOS/Linux round-trip the direct native auth entry.
+Only newly-created fixture entries are removed. Runtime plaintext and changed
+executables fail the audit. Reports retain bounded stage names, never raw
+native values or test output. This proves transport/snapshot interoperability
+only: production activation, rename, removal, backup and OAuth refresh still
+need their own verification before choosing a storage design.
+
 Artifacts contain only `artifacts.json` (exact versions, official source URLs,
 integrity and downloaded SHA-256) and `storage.json` (AISW commit, platform,
 coverage, individual check results and controlled failure reasons). A bounded

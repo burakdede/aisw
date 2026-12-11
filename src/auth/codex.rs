@@ -968,6 +968,191 @@ fn config_uses_file_store(contents: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    #[ignore = "requires the opt-in disposable hosted-runner storage experiment"]
+    fn native_store_interoperability_probe() {
+        use sha2::{Digest, Sha256};
+        use std::io::Write;
+        use std::process::{Command, Output, Stdio};
+
+        assert!(
+            std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true"),
+            "hosted runner required"
+        );
+        assert!(
+            std::env::var("RUNNER_ENVIRONMENT").as_deref() == Ok("github-hosted"),
+            "disposable hosted runner required"
+        );
+        assert!(
+            std::env::var("AISW_ENABLE_REAL_CREDENTIAL_STORE_CANARY").as_deref() == Ok("1"),
+            "native-store opt-in required"
+        );
+        assert!(
+            std::env::var_os("AISW_KEYRING_TEST_DIR").is_none(),
+            "fake transport must be absent"
+        );
+        let root = std::path::PathBuf::from(
+            std::env::var_os("AISW_CODEX_INTEROP_ROOT").expect("disposable root required"),
+        )
+        .canonicalize()
+        .unwrap();
+        assert!(
+            std::fs::read(root.join("interop-marker")).unwrap()
+                == b"aisw-codex-native-interop-v1\n",
+            "disposable marker required"
+        );
+        let home = std::path::PathBuf::from(
+            std::env::var_os("CODEX_HOME").expect("isolated Codex home required"),
+        )
+        .canonicalize()
+        .unwrap();
+        let binary = std::path::PathBuf::from(
+            std::env::var_os("AISW_CODEX_INTEROP_BINARY").expect("verified Codex binary required"),
+        )
+        .canonicalize()
+        .unwrap();
+        assert!(
+            home.starts_with(&root) && home != root,
+            "Codex home must be disposable"
+        );
+        assert!(
+            binary.starts_with(root.parent().unwrap().join("bin")),
+            "binary must be in the acquired executable directory"
+        );
+        assert!(
+            !home.join("auth.json").exists(),
+            "native fixture must start without plaintext auth"
+        );
+        let digest = format!("{:x}", Sha256::digest(home.to_string_lossy().as_bytes()));
+        let (service, account) = if cfg!(windows) {
+            ("codex", format!("secrets|{}", &digest[..16]))
+        } else {
+            ("Codex Auth", format!("cli|{}", &digest[..16]))
+        };
+        let encrypted = home.join("secrets/codex_auth.age");
+        assert!(!encrypted.exists(), "encrypted fixture must start empty");
+        let read = || {
+            super::super::system_keyring::read_generic_password(service, Some(&account))
+                .expect("AISW native read failed")
+        };
+        assert!(
+            read().is_none(),
+            "refuse to overwrite an existing native entry"
+        );
+
+        struct OwnedEntry<'a> {
+            service: &'a str,
+            account: &'a str,
+        }
+        impl Drop for OwnedEntry<'_> {
+            fn drop(&mut self) {
+                let _ = super::super::system_keyring::delete_generic_password(
+                    self.service,
+                    self.account,
+                );
+            }
+        }
+        let _owned_entry = OwnedEntry {
+            service,
+            account: &account,
+        };
+        let invoke = |args: &[&str], input: Option<&str>| -> Output {
+            let mut child = Command::new(&binary)
+                .args(args)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .expect("Codex could not start");
+            if let Some(input) = input {
+                child
+                    .stdin
+                    .take()
+                    .unwrap()
+                    .write_all(input.as_bytes())
+                    .expect("Codex stdin failed");
+            } else {
+                drop(child.stdin.take());
+            }
+            child.wait_with_output().expect("Codex could not finish")
+        };
+        let selected = |marker: &str| {
+            let output = invoke(&["login", "status"], None);
+            let text = format!(
+                "{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            output.status.success()
+                && text.lines().any(|line| {
+                    (line.starts_with("API key configured - ")
+                        || line.starts_with("Logged in using an API key - "))
+                        && line.contains(marker)
+                })
+        };
+        let key_a = "sk-aaaaaaa-synthetic-aaaaaaaa";
+        let key_b = "sk-bbbbbbb-synthetic-bbbbbbbb";
+        assert!(
+            invoke(&["login", "--with-api-key"], Some(key_a))
+                .status
+                .success(),
+            "Codex native login A failed"
+        );
+        assert!(selected("aaaaa"), "Codex did not select A");
+        let snapshot = read().expect("AISW could not see Codex native entry A");
+        assert!(!snapshot.is_empty(), "empty native snapshot");
+        let ciphertext = if cfg!(windows) {
+            Some(std::fs::read(&encrypted).expect("encrypted auth snapshot missing"))
+        } else {
+            None
+        };
+        assert!(
+            invoke(&["login", "--with-api-key"], Some(key_b))
+                .status
+                .success(),
+            "Codex native login B failed"
+        );
+        assert!(selected("bbbbb"), "Codex did not select B");
+        let current = read().expect("AISW could not see native entry B");
+        if !cfg!(windows) {
+            assert!(
+                super::api_key_from_auth_bytes(&current).unwrap().as_deref() == Some(key_b),
+                "AISW read stale native auth after Codex replacement"
+            );
+        }
+        super::super::system_keyring::upsert_generic_password(
+            service,
+            &account,
+            b"aisw-invalid-synthetic-native-value",
+        )
+        .expect("AISW could not replace the owned native entry");
+        assert!(
+            !selected("bbbbb"),
+            "Codex ignored the native entry written by AISW"
+        );
+        super::super::system_keyring::upsert_generic_password(service, &account, &snapshot)
+            .expect("AISW could not restore native snapshot A");
+        if let Some(ciphertext) = ciphertext {
+            std::fs::write(&encrypted, ciphertext).expect("encrypted snapshot restore failed");
+            super::super::files::set_permissions_600(&encrypted).unwrap();
+        }
+        assert!(
+            selected("aaaaa"),
+            "Codex did not select the snapshot restored by AISW"
+        );
+        assert!(
+            !home.join("auth.json").exists(),
+            "native round trip left plaintext auth"
+        );
+        assert!(
+            invoke(&["logout"], None).status.success(),
+            "Codex logout failed"
+        );
+        super::super::system_keyring::delete_generic_password(service, &account)
+            .expect("AISW owned native cleanup failed");
+        assert!(read().is_none(), "owned native entry was not removed");
+    }
+
     use tempfile::tempdir;
 
     use super::*;

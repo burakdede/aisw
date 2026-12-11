@@ -1,12 +1,44 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { extractExecutable, failureDiagnostic, nativeEnvironment, offlineExecutor, storageCandidate } from './codex_storage_probe.mjs';
+import { extractExecutable, failureDiagnostic, nativeEnvironment, nativeInteropCandidate, offlineExecutor, storageCandidate } from './codex_storage_probe.mjs';
 
 const session = { DBUS_SESSION_BUS_ADDRESS: 'unix:path=/tmp/aisw-disposable-test' };
+
+test('interop orchestration invokes one exact test with isolated environment and sanitized failures', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'aisw-interop-test-'));
+  try {
+    await mkdir(join(root, 'bin'));
+    const binary = join(root, 'bin', 'codex');
+    await writeFile(binary, 'executable fixture');
+    for (const outcome of ['success', 'failure', 'no-tests']) {
+      const report = await nativeInteropCandidate({ root: join(root, outcome), binary,
+        testBinary: join(root, 'bin', 'unit-test'), session,
+        execute: async (command, args, { env, timeoutMs }) => {
+          assert.equal(command, join(root, 'bin', 'unit-test'));
+          assert.deepEqual(args, ['auth::codex::tests::native_store_interoperability_probe', '--exact', '--ignored', '--nocapture']);
+          assert.equal(env.AISW_KEYRING_TEST_DIR, undefined);
+          assert.equal(env.GITHUB_TOKEN, undefined);
+          assert.equal(env.OPENAI_API_KEY, undefined);
+          assert.equal(env.AISW_CODEX_INTEROP_BINARY, binary);
+          assert.equal(timeoutMs, 60_000);
+          assert.equal(await readFile(join(env.AISW_CODEX_INTEROP_ROOT, 'interop-marker'), 'utf8'), 'aisw-codex-native-interop-v1\n');
+          return { code: outcome === 'failure' ? 101 : 0,
+            stdout: outcome === 'failure' ? 'AISW native read failed: sk-aaaaaaa-synthetic-aaaaaaaa unexpected-raw-output'
+              : outcome === 'success' ? 'test auth::codex::tests::native_store_interoperability_probe ... ok\ntest result: ok. 1 passed;'
+                : 'test result: ok. 0 passed;', stderr: '' };
+        } });
+      assert.equal(report.status, outcome === 'success' ? 'passed' : 'failed');
+      if (outcome === 'failure') assert.equal(report.reason, 'AISW native read failed');
+      if (outcome === 'no-tests') assert.equal(report.reason, 'native-interop-test-not-executed');
+      assert(!JSON.stringify(report).includes('synthetic'));
+      assert(!JSON.stringify(report).includes('unexpected-raw-output'));
+    }
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
 
 test('extraction selects one member and cleans partial oversized or missing output', { skip: process.platform === 'win32' }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'aisw-extraction-test-'));

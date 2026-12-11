@@ -3,7 +3,7 @@ import { createReadStream, createWriteStream } from 'node:fs';
 import { chmod, copyFile, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { createServer } from 'node:net';
-import { join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -243,6 +243,41 @@ export async function storageCandidate({ root, binary, store, execute, session, 
     status: checks.some(check => check.status === 'failed') ? 'failed' : 'passed', checks, ...auditFailure };
 }
 
+export async function nativeInteropCandidate({ root, binary, testBinary, execute, session, prepareNativeHome }) {
+  const env = nativeEnvironment(root, join(dirname(root), 'bin'), session);
+  for (const directory of [env.HOME, env.CODEX_HOME, env.TMPDIR]) {
+    await mkdir(directory, { recursive: true, mode: 0o700 });
+  }
+  await writeFile(join(root, 'interop-marker'), 'aisw-codex-native-interop-v1\n', { mode: 0o600 });
+  await writeFile(join(env.CODEX_HOME, 'config.toml'), 'cli_auth_credentials_store = "keyring"\n', { mode: 0o600 });
+  const options = { env: { ...env,
+    GITHUB_ACTIONS: process.env.GITHUB_ACTIONS || '', RUNNER_ENVIRONMENT: process.env.RUNNER_ENVIRONMENT || '',
+    AISW_ENABLE_REAL_CREDENTIAL_STORE_CANARY: '1', AISW_CODEX_INTEROP_ROOT: root,
+    AISW_CODEX_INTEROP_BINARY: binary,
+  }, cwd: env.HOME, timeoutMs: 60_000 };
+  if (prepareNativeHome) await prepareNativeHome(options);
+  const before = await fileDigest(binary);
+  const result = await execute(testBinary, ['auth::codex::tests::native_store_interoperability_probe', '--exact', '--ignored', '--nocapture'], options);
+  const output = `${result.stdout}\n${result.stderr}`;
+  const executed = output.includes('test auth::codex::tests::native_store_interoperability_probe ... ok')
+    && output.includes('test result: ok. 1 passed;');
+  const passed = result.code === 0 && executed;
+  const stages = ['hosted runner required', 'disposable hosted runner required', 'native-store opt-in required',
+    'AISW native read failed', 'AISW could not see Codex native entry A', 'AISW could not see native entry B',
+    'AISW read stale native auth after Codex replacement', 'AISW could not replace the owned native entry',
+    'Codex ignored the native entry written by AISW', 'AISW could not restore native snapshot A',
+    'Codex did not select the snapshot restored by AISW', 'Codex native login A failed', 'Codex native login B failed'];
+  const plaintext = await containsPlaintext(root, ['sk-aaaaaaa-synthetic-aaaaaaaa', 'sk-bbbbbbb-synthetic-bbbbbbbb'], await realpath(binary));
+  const unchanged = await fileDigest(binary) === before;
+  return { store: 'aisw-native-transport', status: passed && !plaintext && unchanged ? 'passed' : 'failed',
+    coverage: 'actual-aisw-native-snapshot-restore', providerSession: 'not-tested',
+    checks: [{ name: 'native-round-trip', status: passed ? 'passed' : 'failed' },
+      { name: 'no-runtime-plaintext', status: plaintext ? 'failed' : 'passed' },
+      { name: 'verified-executable-unchanged', status: unchanged ? 'passed' : 'failed' }],
+    ...(!passed ? { reason: stages.find(stage => output.includes(stage)) || (result.code === 0 ? 'native-interop-test-not-executed' : 'native-interop-failed'),
+      diagnostic: failureDiagnostic(result, root, ['sk-aaaaaaa-synthetic-aaaaaaaa', 'sk-bbbbbbb-synthetic-bbbbbbbb']) } : {}) };
+}
+
 async function controls(root, execute) {
   const testRoot = join(root, 'controls');
   await mkdir(join(testRoot, 'home'), { recursive: true, mode: 0o700 });
@@ -320,6 +355,16 @@ async function probe(root) {
       } catch (error) {
         reports.push({ version, store, status: 'failed', reason: error.reason || (error.message === 'Probe timed out' ? 'process-timeout' : 'probe-error'),
           diagnostic: error.diagnostic });
+      }
+    }
+    if (process.env.AISW_CODEX_INTEROP_TEST_BINARY) {
+      try {
+        reports.push({ version, ...await nativeInteropCandidate({ root: join(root, `interop-${version}`),
+          binary: join(root, 'bin', `codex-${version}${process.platform === 'win32' ? '.exe' : ''}`),
+          testBinary: process.env.AISW_CODEX_INTEROP_TEST_BINARY, execute, session: process.env,
+          prepareNativeHome: process.platform === 'darwin' ? options => prepareMacKeychainHome(root, options, execute) : undefined }) });
+      } catch (error) {
+        reports.push({ version, store: 'aisw-native-transport', status: 'failed', reason: error.reason || 'native-interop-error', diagnostic: error.diagnostic });
       }
     }
   }
