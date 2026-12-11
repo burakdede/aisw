@@ -98,6 +98,9 @@ jobs:
       - name: Windows integration smoke tests
         run: cargo test --locked --test windows_integration_smoke --test windows_secure_backend_parity --test auth_switching_audit --test context_cmd --test claude_api_environment
 
+      - name: Native PowerShell hook regression tests
+        run: cargo test --locked --test shell_hook_cmd shell_hook_pwsh
+
   coverage:
     name: Coverage
     runs-on: ubuntu-latest

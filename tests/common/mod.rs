@@ -253,31 +253,36 @@ impl TestEnv {
             .expect("aisw binary should have a parent directory");
         // Keep shell tests deterministic: prefer test bins + cargo target dir,
         // then only baseline system paths (not user-local PATH entries).
-        format!(
-            "{}:{}:/usr/bin:/bin:/usr/sbin:/sbin",
-            self.bin_dir.display(),
-            aisw_dir.display(),
-        )
+        let mut paths = vec![self.bin_dir.clone(), aisw_dir.to_path_buf()];
+        #[cfg(windows)]
+        paths.push(PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32"));
+        #[cfg(unix)]
+        paths.extend(["/usr/bin", "/bin", "/usr/sbin", "/sbin"].map(PathBuf::from));
+        std::env::join_paths(paths)
+            .expect("test shell paths should be valid")
+            .to_string_lossy()
+            .into_owned()
     }
 
     pub fn shell_cmd(&self, shell: &str) -> Option<StdCommand> {
+        let shell_binary = which::which(shell).ok()?;
         let mut cmd = match shell {
             "bash" => {
-                let mut cmd = StdCommand::new("bash");
+                let mut cmd = StdCommand::new(&shell_binary);
                 cmd.args(["--noprofile", "--norc"]);
                 cmd
             }
             "zsh" => {
-                let mut cmd = StdCommand::new("zsh");
+                let mut cmd = StdCommand::new(&shell_binary);
                 cmd.arg("-f");
                 cmd
             }
             "fish" => {
-                let mut cmd = StdCommand::new("fish");
+                let mut cmd = StdCommand::new(&shell_binary);
                 cmd.arg("--no-config");
                 cmd
             }
-            "pwsh" => StdCommand::new("pwsh"),
+            "pwsh" => StdCommand::new(&shell_binary),
             _ => panic!("unsupported shell: {shell}"),
         };
 

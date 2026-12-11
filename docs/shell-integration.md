@@ -5,9 +5,13 @@ description: Install and configure the aisw shell hook for bash, zsh, fish, and 
 
 # Shell integration
 
-The shell hook is optional. Without it, `aisw use` and `aisw context use` still write live tool credential files and update `~/.aisw/config.json`. The hook adds two capabilities:
+The shell hook applies profile changes to the current shell. Without it,
+`aisw use` and `aisw context use` record selections and apply supported live
+credential files, but cannot update the parent shell. Environment-based auth,
+including Claude API keys, requires the hook or evaluated `--emit-env` output.
+The hook adds two capabilities:
 
-1. Applying environment variable exports (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_API_KEY`) into the current shell session when you run `aisw use` or `aisw context use`.
+1. Applying environment variable exports (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`) into the current shell session when you run `aisw use` or `aisw context use`.
 2. Wrapping `claude`, `codex`, `gemini`, and `agy` so that [workspace guardrails](workspace.md) are enforced before each launch.
 
 ## Install
@@ -100,9 +104,26 @@ The hook installs two sets of wrappers in your shell.
 
 The `aisw` shell function intercepts `aisw use ...` and `aisw context use ...`:
 
+Explicit `--emit-env`, `--json` and `--progress-json` calls pass directly to the
+binary. The hook preserves their output and exit status without evaluating it.
+For ordinary interactive switching, it:
+
 1. Runs the command with `--emit-env` to calculate the selected state and print shell exports to stdout.
 2. Evals those exports so `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, and `GEMINI_API_KEY` are set immediately in the current session.
 3. Runs the command again so credentials are applied to the root the agent will read, then passes all other subcommands through to the binary unchanged.
+
+If activation fails while generating exports, the hook shows the error, returns
+failure and leaves the previous shell environment intact. It does not evaluate
+failed output or retry the failed activation. A later activation failure also
+remains a failure; the workspace prompt check cannot overwrite its exit status.
+
+Conflicting external authentication is preserved. The error names the variable
+and shows the command for your shell to clear it. If you want the selected AISW
+profile to take precedence, run that command in the same shell and retry the
+switch. Credential values are not included in the diagnostic.
+
+After upgrading, reload the hook using the installation command for your shell
+above, or open a new terminal, so existing sessions receive the updated functions.
 
 For isolated Claude and Codex profiles, the second invocation honors the
 active `CLAUDE_CONFIG_DIR` or `CODEX_HOME`. Without shell integration, it

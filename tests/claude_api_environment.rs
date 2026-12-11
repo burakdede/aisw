@@ -202,6 +202,12 @@ fn claude_api_exports_and_oauth_cleanup_use_native_shell_syntax() {
     for (shell, fish, export, unset) in [
         (
             "bash",
+            true,
+            "export ANTHROPIC_API_KEY",
+            "unset ANTHROPIC_API_KEY",
+        ),
+        (
+            "bash",
             false,
             "export ANTHROPIC_API_KEY=",
             "unset ANTHROPIC_API_KEY",
@@ -211,6 +217,12 @@ fn claude_api_exports_and_oauth_cleanup_use_native_shell_syntax() {
             false,
             "$env:ANTHROPIC_API_KEY =",
             "Remove-Item Env:ANTHROPIC_API_KEY",
+        ),
+        (
+            "fish",
+            false,
+            "set -gx ANTHROPIC_API_KEY",
+            "set -e ANTHROPIC_API_KEY",
         ),
         (
             "fish",
