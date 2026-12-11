@@ -31,6 +31,7 @@ cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test --locked
 bash tests/completions_smoke.sh
+node --test .github/scripts/*.test.mjs
 ```
 
 Optional full signal:
@@ -39,3 +40,40 @@ Optional full signal:
 cargo llvm-cov --summary-only --fail-under-lines 85
 ```
 
+## Codex storage experiment
+
+Before changing secure runtime storage, test the documented upstream
+[`codex login --with-api-key` interface](https://learn.chatgpt.com/docs/auth)
+against exact official binaries. This opt-in experiment checks upstream
+capabilities; it does not certify an AISW native-store adapter or a real
+provider session.
+
+```bash
+gh workflow run credential-store-canary.yml --ref <task-branch> \
+  -f run_canary=false -f codex_storage_probe=true
+```
+
+The registered workflow can run a task branch before its changes merge.
+It resolves Codex 0.153.4 and 0.177.1 from official GitHub release metadata,
+verifies each artifact digest, and exercises file and native storage on
+Linux, Intel macOS and Windows. Each candidate checks separate profile
+selection, repeated key replacement, preservation of the other profile,
+file permissions or plaintext absence, and logout. It never promotes a
+compatibility baseline automatically.
+
+Run native probes only on disposable hosted runners. Linux uses a temporary
+D-Bus secret service and network/mount namespaces; macOS uses a disposable
+default/search-list Keychain and a sandbox; Windows uses a protected private
+root and executable firewall rules. Positive and negative controls check
+network isolation before Codex runs. The child environment excludes ambient
+provider/GitHub credentials and AISW's simulated keyring transport. The local
+Node tests use fixtures and never open the native credential store.
+
+Artifacts contain only `artifacts.json` (exact versions, official source URLs,
+integrity and downloaded SHA-256) and `storage.json` (AISW commit, platform,
+coverage, individual check results and controlled failure reasons). Native
+stores, auth roots, key values and raw provider logs are excluded. Experiment
+artifacts are retained for 14 days. A failed acquisition or incomplete audit
+is a failed experiment, not evidence that native authentication is broken.
+Inspect the individual checks and distinguish upstream storage capability
+from AISW integration and provider acceptance, which remain separate gates.
