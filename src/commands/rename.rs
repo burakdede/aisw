@@ -167,7 +167,7 @@ fn resolve_names(args: &RenameArgs, home: &Path) -> Result<(String, String)> {
         (None, None) => {
             anyhow::bail!(
                 "rename requires a new profile name.\n  Re-run as: aisw rename {} <old> <new>",
-                args.tool
+                args.tool.cli_name()
             )
         }
     };
@@ -185,21 +185,21 @@ fn resolve_names(args: &RenameArgs, home: &Path) -> Result<(String, String)> {
         anyhow::bail!(
             "no profiles stored for {}.\n  Add one first with: aisw add {} <profile> --api-key <key>",
             args.tool.display_name(),
-            args.tool
+            args.tool.cli_name()
         );
     }
 
     if crate::runtime::is_non_interactive() {
         anyhow::bail!(
             "rename requires an existing profile name in non-interactive mode.\n  Re-run as: aisw rename {} <old> <new>",
-            args.tool
+            args.tool.cli_name()
         );
     }
 
     if !(std::io::stdin().is_terminal() && std::io::stdout().is_terminal()) {
         anyhow::bail!(
             "rename without an existing profile requires an interactive TTY.\n  Re-run as: aisw rename {} <old> <new>",
-            args.tool
+            args.tool.cli_name()
         );
     }
 

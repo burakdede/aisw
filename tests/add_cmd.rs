@@ -1,6 +1,17 @@
 // Integration tests for `aisw add` across all tools.
 mod common;
 
+#[test]
+fn add_antigravity_next_step_uses_the_cli_tool_name() {
+    let env = common::TestEnv::new();
+    env.add_fake_tool("agy", "agy 1.5.29");
+    env.cmd()
+        .args(["add", "antigravity", "work", "--api-key", "synthetic-key"])
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("aisw use antigravity work"));
+}
+
 use std::fs;
 use std::path::PathBuf;
 

@@ -101,24 +101,21 @@ fn tool_verification(tool: &status::ToolStatus) -> ToolVerification {
     } else if tool.active_profile.is_none() {
         if tool.stored_profiles > 0 {
             issues.push("profiles are stored, but no active profile is selected".to_owned());
-            remediation.push(format!(
-                "Run 'aisw use {} <profile>'",
-                tool.tool.binary_name()
-            ));
+            remediation.push(format!("Run 'aisw use {} <profile>'", tool.tool.cli_name()));
             VerifyStatus::Warn
         } else {
             issues.push("no managed profiles stored".to_owned());
             remediation.push(format!(
                 "Run 'aisw add {} <profile>' or import with 'aisw init --json --no-shell-hook --detect-live'",
-                tool.tool.binary_name()
+                tool.tool.cli_name()
             ));
             VerifyStatus::Warn
         }
     } else if !tool.active_profile_registered {
         issues.push("active profile is missing from aisw config".to_owned());
         remediation.push(format!(
-            "Run 'aisw repair --apply' or re-add {} {}",
-            tool.tool.binary_name(),
+            "Run 'aisw repair --apply' or re-add with 'aisw add {} {}'",
+            tool.tool.cli_name(),
             tool.active_profile.as_deref().unwrap_or("<profile>")
         ));
         VerifyStatus::Fail
@@ -133,7 +130,7 @@ fn tool_verification(tool: &status::ToolStatus) -> ToolVerification {
         issues.push("managed credentials are missing".to_owned());
         remediation.push(format!(
             "Restore the profile from backup or re-run 'aisw add {} {}'",
-            tool.tool.binary_name(),
+            tool.tool.cli_name(),
             tool.active_profile.as_deref().unwrap_or("<profile>")
         ));
         VerifyStatus::Fail
@@ -147,13 +144,13 @@ fn tool_verification(tool: &status::ToolStatus) -> ToolVerification {
         if tool.antigravity_auth_classification.as_deref() == Some("api_key_environment") {
             remediation.push(format!(
                 "Run 'aisw use {} {} --emit-env' through the aisw shell hook so GEMINI_API_KEY reaches agy",
-                tool.tool.binary_name(),
+                tool.tool.cli_name(),
                 tool.active_profile.as_deref().unwrap_or("<profile>")
             ));
         } else {
             remediation.push(format!(
                 "Run 'aisw use {} {}' to reapply the active profile",
-                tool.tool.binary_name(),
+                tool.tool.cli_name(),
                 tool.active_profile.as_deref().unwrap_or("<profile>")
             ));
         }
@@ -297,6 +294,61 @@ mod tests {
         assert_eq!(result.status, VerifyStatus::Fail);
         assert!(result.issues[0].contains("binary"));
         assert!(result.remediation[0].contains("aisw doctor --json"));
+    }
+
+    #[test]
+    fn remediation_commands_parse_for_every_tool_and_failure() {
+        use crate::cli::Cli;
+        use clap::Parser;
+
+        for kind in Tool::ALL {
+            for scenario in [
+                "no_active",
+                "no_profiles",
+                "unregistered",
+                "missing_credentials",
+                "live_mismatch",
+                "api_key_environment",
+            ] {
+                let mut tool = tool_status(kind);
+                match scenario {
+                    "no_active" => tool.active_profile = None,
+                    "no_profiles" => {
+                        tool.active_profile = None;
+                        tool.stored_profiles = 0;
+                    }
+                    "unregistered" => tool.active_profile_registered = false,
+                    "missing_credentials" => {
+                        tool.credentials_present = false;
+                        tool.credential_state = status::CredentialState::Missing;
+                    }
+                    "live_mismatch" => tool.active_profile_applied = Some(false),
+                    "api_key_environment" => {
+                        tool.active_profile_applied = Some(false);
+                        if kind == Tool::Antigravity {
+                            tool.antigravity_auth_classification =
+                                Some("api_key_environment".to_owned());
+                        }
+                    }
+                    _ => unreachable!(),
+                }
+                let result = tool_verification(&tool);
+                assert_eq!(result.tool, kind.binary_name());
+                let mut commands = 0;
+                for message in &result.remediation {
+                    for command in message.split('\'').filter(|part| part.starts_with("aisw ")) {
+                        let command = command.replace("<profile>", "work");
+                        Cli::try_parse_from(command.split_whitespace())
+                            .unwrap_or_else(|error| panic!("{command}: {error}"));
+                        commands += 1;
+                    }
+                }
+                assert!(commands > 0);
+                if scenario == "api_key_environment" && kind == Tool::Antigravity {
+                    assert!(result.remediation[0].contains("--emit-env"));
+                }
+            }
+        }
     }
 
     #[test]

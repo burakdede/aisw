@@ -110,12 +110,12 @@ impl AiswError {
             }),
             AiswError::ProfileNotFound { tool, .. } => Some(MachineRemediation {
                 kind: "run_command",
-                command: format!("aisw list {tool}"),
+                command: format!("aisw list {}", tool.cli_name()),
                 safe: true,
             }),
             AiswError::ProfileAlreadyExists { tool, .. } => Some(MachineRemediation {
                 kind: "run_command",
-                command: format!("aisw list {tool}"),
+                command: format!("aisw list {}", tool.cli_name()),
                 safe: true,
             }),
             AiswError::ToolNotInstalled { tool: _ } => Some(MachineRemediation {
@@ -163,12 +163,14 @@ impl fmt::Display for AiswError {
             AiswError::ProfileNotFound { tool, name } => write!(
                 f,
                 "profile '{name}' not found for {tool}.\n  \
-                 Run 'aisw list {tool}' to see available profiles."
+                 Run 'aisw list {}' to see available profiles.",
+                tool.cli_name()
             ),
             AiswError::ProfileAlreadyExists { tool, name } => write!(
                 f,
                 "profile '{name}' already exists for {tool}.\n  \
-                 Use 'aisw list {tool}' to see existing profiles."
+                 Use 'aisw list {}' to see existing profiles.",
+                tool.cli_name()
             ),
             AiswError::ToolNotInstalled { tool } => write!(
                 f,
@@ -252,6 +254,31 @@ impl std::error::Error for AiswError {}
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn profile_remediation_commands_use_parseable_tool_names() {
+        use clap::Parser;
+        for tool in crate::types::Tool::ALL {
+            for error in [
+                super::AiswError::ProfileNotFound {
+                    tool,
+                    name: "work".into(),
+                },
+                super::AiswError::ProfileAlreadyExists {
+                    tool,
+                    name: "work".into(),
+                },
+            ] {
+                let command = error.remediation().unwrap().command;
+                crate::cli::Cli::try_parse_from(command.split_whitespace()).unwrap();
+                let message = error.to_string();
+                let command = message
+                    .split('\'')
+                    .find(|part| part.starts_with("aisw "))
+                    .unwrap();
+                crate::cli::Cli::try_parse_from(command.split_whitespace()).unwrap();
+            }
+        }
+    }
     use super::*;
     use crate::types::Tool;
 
