@@ -1510,3 +1510,201 @@ fn antigravity_from_live_without_keyring_or_token_file_explains_why() {
         .stderr(contains("agy's token file"))
         .stderr(contains("system keyring could not be read"));
 }
+
+#[test]
+fn codex_keyring_isolated_exports_prepare_the_selected_runtime() {
+    for route in ["single", "all", "context"] {
+        let env = TestEnv::new();
+        env.add_fake_tool("codex", "codex-cli 0.177.1");
+        for (name, key) in [("old", VALID_CODEX_KEY), ("work", VALID_CODEX_KEY_ALT)] {
+            env.cmd()
+                .args([
+                    "add",
+                    "codex",
+                    name,
+                    "--api-key",
+                    key,
+                    "--credential-backend",
+                    "system-keyring",
+                ])
+                .assert()
+                .success();
+        }
+        env.cmd()
+            .args(["context", "create", "work", "--codex", "work"])
+            .assert()
+            .success();
+        let previous = env.aisw_home.join("profiles/codex/old");
+        let selected = env.aisw_home.join("profiles/codex/work");
+        std::fs::write(
+            previous.join("auth.json"),
+            br#"{"OPENAI_API_KEY":"previous-runtime"}"#,
+        )
+        .unwrap();
+        std::fs::write(selected.join("sentinel"), "preserve runtime").unwrap();
+        let arguments: &[&str] = match route {
+            "single" => &["use", "codex", "work", "--emit-env"],
+            "all" => &["use", "--all", "--profile", "work", "--emit-env"],
+            _ => &["context", "use", "work", "--emit-env"],
+        };
+        env.cmd()
+            .env("CODEX_HOME", &previous)
+            .args(arguments)
+            .assert()
+            .success();
+        let actual: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(selected.join("auth.json"))
+                .expect("selected isolated runtime must be usable"),
+        )
+        .unwrap();
+        assert_eq!(actual["OPENAI_API_KEY"], VALID_CODEX_KEY_ALT);
+        assert_eq!(
+            std::fs::read(previous.join("auth.json")).unwrap(),
+            br#"{"OPENAI_API_KEY":"previous-runtime"}"#
+        );
+        assert_eq!(
+            std::fs::read_to_string(selected.join("sentinel")).unwrap(),
+            "preserve runtime"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                std::fs::metadata(selected.join("auth.json"))
+                    .unwrap()
+                    .permissions()
+                    .mode()
+                    & 0o777,
+                0o600
+            );
+        }
+    }
+}
+
+#[test]
+fn codex_keyring_failed_export_restores_runtime_without_emitting() {
+    for route in ["single", "all", "context"] {
+        let env = TestEnv::new();
+        env.add_fake_tool("codex", "codex-cli 0.177.1");
+        env.cmd()
+            .args([
+                "add",
+                "codex",
+                "work",
+                "--api-key",
+                VALID_CODEX_KEY,
+                "--credential-backend",
+                "system-keyring",
+            ])
+            .assert()
+            .success();
+        env.cmd()
+            .args(["context", "create", "work", "--codex", "work"])
+            .assert()
+            .success();
+        let selected = env.aisw_home.join("profiles/codex/work");
+        let before_config = std::fs::read(selected.join("config.toml")).unwrap();
+        std::fs::create_dir(env.aisw_home.join("config.json.tmp")).unwrap();
+        let arguments: &[&str] = match route {
+            "single" => &["use", "codex", "work", "--emit-env"],
+            "all" => &["use", "--all", "--profile", "work", "--emit-env"],
+            _ => &["context", "use", "work", "--emit-env"],
+        };
+        let output = env.cmd().args(arguments).output().unwrap();
+        assert!(!output.status.success());
+        assert!(
+            output.stdout.is_empty(),
+            "failed activation must not change the parent shell"
+        );
+        assert!(!selected.join("auth.json").exists());
+        assert_eq!(
+            std::fs::read(selected.join("config.toml")).unwrap(),
+            before_config
+        );
+    }
+}
+
+#[test]
+fn codex_runtime_preparation_preserves_config_and_secure_backups() {
+    let env = TestEnv::new();
+    env.add_fake_tool("codex", "codex-cli 0.177.1");
+    env.cmd()
+        .args([
+            "add",
+            "codex",
+            "work",
+            "--api-key",
+            VALID_CODEX_KEY,
+            "--credential-backend",
+            "system-keyring",
+        ])
+        .assert()
+        .success();
+    let selected = env.aisw_home.join("profiles/codex/work");
+    let custom = "# keep this comment\n[features]\nweb_search = true\n";
+    std::fs::write(selected.join("config.toml"), custom).unwrap();
+    for _ in 0..2 {
+        env.cmd()
+            .args(["use", "codex", "work", "--emit-env"])
+            .assert()
+            .success();
+    }
+    let contents = std::fs::read_to_string(selected.join("config.toml")).unwrap();
+    let config: toml::Value = toml::from_str(&contents).unwrap();
+    assert_eq!(config["cli_auth_credentials_store"].as_str(), Some("file"));
+    assert_eq!(config["features"]["web_search"].as_bool(), Some(true));
+    assert!(contents.contains(custom));
+    for backup in std::fs::read_dir(env.aisw_home.join("backups")).unwrap() {
+        assert!(!backup.unwrap().path().join("codex/work/auth.json").exists());
+    }
+}
+
+#[test]
+fn codex_keyring_oauth_export_preserves_imported_bytes() {
+    let env = TestEnv::new();
+    env.add_fake_tool("codex", "codex-cli 0.177.1");
+    let live = env.fake_home.join(".codex");
+    std::fs::create_dir_all(&live).unwrap();
+    let original = b" {\n  \"tokens\": {\"access_token\":\"synthetic-access\",\"refresh_token\":\"synthetic-refresh\"},\n  \"account\": {\"email\":\"work@example.com\"}\n}\n";
+    std::fs::write(live.join("auth.json"), original).unwrap();
+    env.cmd()
+        .args([
+            "add",
+            "codex",
+            "work",
+            "--from-live",
+            "--yes",
+            "--credential-backend",
+            "system-keyring",
+        ])
+        .assert()
+        .success();
+    env.cmd()
+        .args(["use", "codex", "work", "--emit-env"])
+        .assert()
+        .success();
+    assert_eq!(
+        std::fs::read(env.aisw_home.join("profiles/codex/work/auth.json")).unwrap(),
+        original
+    );
+}
+
+#[test]
+fn codex_failed_switch_restores_an_external_codex_home() {
+    let env = TestEnv::new();
+    add_codex_profile(&env, "work");
+    let live = env.dir.path().join("external-codex");
+    std::fs::create_dir(&live).unwrap();
+    let auth = br#"{"OPENAI_API_KEY":"previous-key"}"#;
+    let config = b"cli_auth_credentials_store = \"file\"\n# keep external config\n";
+    std::fs::write(live.join("auth.json"), auth).unwrap();
+    std::fs::write(live.join("config.toml"), config).unwrap();
+    std::fs::create_dir(env.aisw_home.join("config.json.tmp")).unwrap();
+    env.cmd()
+        .env("CODEX_HOME", &live)
+        .args(["use", "codex", "work", "--state-mode", "shared"])
+        .assert()
+        .failure();
+    assert_eq!(std::fs::read(live.join("auth.json")).unwrap(), auth);
+    assert_eq!(std::fs::read(live.join("config.toml")).unwrap(), config);
+}
