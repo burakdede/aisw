@@ -71,7 +71,14 @@ export function macSandbox(command, args, options) {
   return runProcess('/usr/bin/sandbox-exec', ['-p', policy, command, ...args], options);
 }
 
-export async function probeCodex({ aiswBinary, agentBinary, root, execute }) {
+export function codexReportsKey(result, marker) {
+  return result.code === 0 && `${result.stdout}\n${result.stderr}`.split(/\r?\n/).some(line =>
+    (line.startsWith('API key configured - ') || line.startsWith('Logged in using an API key - '))
+      && line.includes(marker));
+}
+
+export async function probeCodex({ aiswBinary, agentBinary, root, execute, backend = 'file', legacyAiswBinary }) {
+  if (!['file', 'system-keyring'].includes(backend)) throw new Error('Unsupported managed backend');
   if (typeof execute !== 'function') throw new Error('A verified offline sandbox executor is required');
   const bin = join(root, 'bin');
   const home = join(root, 'home');
@@ -84,12 +91,17 @@ export async function probeCodex({ aiswBinary, agentBinary, root, execute }) {
   await copyFile(agentBinary, codex);
   await chmod(aisw, 0o700);
   await chmod(codex, 0o700);
+  const creator = legacyAiswBinary ? join(bin, process.platform === 'win32' ? 'aisw-create.exe' : 'aisw-create') : aisw;
+  if (legacyAiswBinary) {
+    await copyFile(legacyAiswBinary, creator);
+    await chmod(creator, 0o700);
+  }
   const env = isolatedEnvironment(root, bin);
   const options = { env, cwd: home };
   const checks = [];
   const check = (name, passed) => checks.push({ name, status: passed ? 'passed' : 'failed' });
-  const aiswCommand = async args => {
-    const result = await execute(aisw, [...args, '--json'], options);
+  const aiswCommand = async (args, binary = aisw) => {
+    const result = await execute(binary, [...args, '--json'], options);
     if (result.code !== 0) throw new Error(`AISW ${args[0]} failed`);
     return JSON.parse(result.stdout);
   };
@@ -98,13 +110,13 @@ export async function probeCodex({ aiswBinary, agentBinary, root, execute }) {
   const sentinel = join(home, '.codex/runtime-sentinel');
   await writeFile(sentinel, 'preserve runtime');
   for (const name of ['a', 'b']) {
-    const added = await aiswCommand(['add', 'codex', name, '--api-key', `sk-aisw-synthetic-${name}-12345`]);
+    const added = await aiswCommand(['add', 'codex', name, '--api-key', `sk-${name.repeat(7)}-synthetic-${name.repeat(8)}`, '--credential-backend', backend], creator);
     check(`add-${name}`, added.ok !== false);
   }
   for (const name of ['a', 'b', 'a']) {
     await aiswCommand(['use', 'codex', name, '--state-mode', 'shared']);
     const actual = await execute(codex, ['login', 'status'], options);
-    check(`upstream-api-key-${name}`, actual.code === 0 && `${actual.stdout}\n${actual.stderr}`.includes('API key configured'));
+    check(`upstream-api-key-${name}`, codexReportsKey(actual, name.repeat(5)));
     const status = state(await aiswCommand(['status', '--tool', 'codex']));
     const rows = Array.isArray(status) ? status : status.tools;
     const row = rows.find(item => item.tool === 'codex');
@@ -117,6 +129,6 @@ export async function probeCodex({ aiswBinary, agentBinary, root, execute }) {
   const failed = await execute(aisw, ['use', 'codex', 'b', '--state-mode', 'shared', '--json'], options);
   check('failed-switch-reported', failed.code !== 0);
   check('failed-switch-restored-credentials', (await readFile(authPath)).equals(oldAuth));
-  return { tool: 'codex', coverage: 'offline-credential-configuration', nativeStore: 'not-tested',
+  return { tool: 'codex', backend, profileOrigin: legacyAiswBinary ? 'legacy' : 'current', coverage: 'offline-credential-configuration', nativeStore: 'not-tested',
     providerSession: 'not-tested', status: checks.some(item => item.status === 'failed') ? 'failed' : 'passed', checks };
 }

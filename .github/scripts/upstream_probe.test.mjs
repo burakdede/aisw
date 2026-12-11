@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { isolatedEnvironment, runProcess, probeCodex } from './upstream_probe.mjs';
+import { isolatedEnvironment, runProcess, probeCodex, codexReportsKey } from './upstream_probe.mjs';
 
 test('probe environment excludes ambient credentials, proxies and runtime injection', () => {
   const env = isolatedEnvironment('/tmp/synthetic-probe', '/tmp/synthetic-probe/bin');
@@ -35,4 +35,14 @@ test('command capture propagates failure and bounds output and lifetime', async 
 
 test('real agent probes cannot start without an offline sandbox executor', async () => {
   await assert.rejects(probeCodex({ root: '/unused' }), /offline sandbox/);
+});
+
+
+test('real Codex status formats must identify the selected synthetic key', () => {
+  for (const text of ['API key configured - sk-aaaaa***aaaaa', 'Logged in using an API key - sk-aaaaa***aaaaa']) {
+    assert.equal(codexReportsKey({ code: 0, stdout: '', stderr: text }, 'aaaaa'), true);
+    assert.equal(codexReportsKey({ code: 0, stdout: '', stderr: text }, 'bbbbb'), false);
+  }
+  assert.equal(codexReportsKey({ code: 0, stdout: 'Logged in using ChatGPT', stderr: '' }, 'aaaaa'), false);
+  assert.equal(codexReportsKey({ code: 1, stdout: 'API key configured - aaaaa', stderr: '' }, 'aaaaa'), false);
 });
