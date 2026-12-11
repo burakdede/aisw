@@ -28,6 +28,39 @@ pub struct TestEnv {
     pub fake_home: PathBuf,
 }
 
+pub fn add_claude_oauth_profile(env: &TestEnv, name: &str, token: &str) {
+    use aisw::config::{AuthMethod, ConfigStore, CredentialBackend, ProfileMeta};
+    use aisw::profile::ProfileStore;
+    use aisw::types::Tool;
+
+    let profiles = ProfileStore::new(&env.aisw_home);
+    profiles.create(Tool::Claude, name).unwrap();
+    let credentials = serde_json::to_vec(&serde_json::json!({
+        "claudeAiOauth": {
+            "accessToken": token,
+            "refreshToken": format!("refresh-{name}"),
+            "expiresAt": 4102444800000_u64,
+            "scopes": ["user:inference", "user:profile"]
+        }
+    }))
+    .unwrap();
+    profiles
+        .write_file(Tool::Claude, name, ".credentials.json", &credentials)
+        .unwrap();
+    ConfigStore::new(&env.aisw_home)
+        .add_profile(
+            Tool::Claude,
+            name,
+            ProfileMeta {
+                added_at: chrono::Utc::now(),
+                auth_method: AuthMethod::OAuth,
+                credential_backend: CredentialBackend::File,
+                label: None,
+            },
+        )
+        .unwrap();
+}
+
 #[cfg(unix)]
 pub struct PtyRunResult {
     pub exit_code: i32,
@@ -107,6 +140,16 @@ impl TestEnv {
             .env("AISW_KEYRING_TEST_DIR", self.fake_home.join("keychain"))
             // Prevent ambient developer env from redirecting writes into real homes/config.
             .env_remove("CLAUDE_CONFIG_DIR")
+            .env_remove("ANTHROPIC_API_KEY")
+            .env_remove("ANTHROPIC_AUTH_TOKEN")
+            .env_remove("CLAUDE_CODE_OAUTH_TOKEN")
+            .env_remove("ANTHROPIC_PROFILE")
+            .env_remove("CLAUDE_CODE_USE_BEDROCK")
+            .env_remove("CLAUDE_CODE_USE_VERTEX")
+            .env_remove("CLAUDE_CODE_USE_FOUNDRY")
+            .env_remove("AISW_CLAUDE_API_KEY_SHA256")
+            .env_remove("AISW_SHELL")
+            .env_remove("FISH_VERSION")
             .env_remove("CODEX_HOME")
             .env_remove("XDG_CONFIG_HOME")
             .env_remove("XDG_DATA_HOME")

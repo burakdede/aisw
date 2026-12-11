@@ -407,6 +407,14 @@ pub(crate) fn apply_resolved_profile_switch(
 ) -> Result<Vec<String>> {
     let profile_store = ProfileStore::new(home);
     let mut warnings = Vec::new();
+    if resolved.tool == Tool::Claude {
+        auth::claude::credential_env_lines(
+            &profile_store,
+            &resolved.profile_name,
+            resolved.profile_meta.credential_backend,
+            resolved.profile_meta.auth_method,
+        )?;
+    }
     if resolved.backup_on_switch {
         let backup_manager = BackupManager::new(home);
         let profile_dir =
@@ -433,6 +441,15 @@ pub(crate) fn apply_resolved_profile_switch(
     }
 
     match resolved.tool {
+        Tool::Claude if resolved.profile_meta.auth_method == AuthMethod::ApiKey => {
+            if !auth::claude::api_key_environment_matches(
+                &profile_store,
+                &resolved.profile_name,
+                resolved.profile_meta.credential_backend,
+            )? {
+                warnings.push("Use the AISW shell hook or evaluate 'aisw use claude <profile> --emit-env' so ANTHROPIC_API_KEY reaches Claude. A child process cannot update its parent shell.".to_owned());
+            }
+        }
         Tool::Claude => {
             if cfg!(target_os = "macos") {
                 output::print_info(
@@ -609,7 +626,14 @@ fn shell_env_lines(
                 ),
                 StateMode::Shared => crate::auth::files::unset_line("CLAUDE_CONFIG_DIR"),
             };
-            vec![line]
+            let mut lines = auth::claude::credential_env_lines(
+                profile_store,
+                &resolved.profile_name,
+                resolved.profile_meta.credential_backend,
+                resolved.profile_meta.auth_method,
+            )?;
+            lines.push(line);
+            lines
         }
         Tool::Codex => {
             let line = match resolved.state_mode {
@@ -746,7 +770,11 @@ fn print_switch_summary(resolved: &ResolvedProfileSwitch, home: &Path, user_home
     }
     output::print_blank_line();
     output::print_effects_header();
-    output::print_effect("Live tool configuration updated.");
+    if resolved.tool == Tool::Claude && resolved.profile_meta.auth_method == AuthMethod::ApiKey {
+        output::print_effect("Use the shell hook or --emit-env to supply ANTHROPIC_API_KEY to Claude; direct use cannot change the parent shell.");
+    } else {
+        output::print_effect("Live tool configuration updated.");
+    }
     output::print_effect("Active profile updated.");
     if resolved.tool.supports_state_mode() {
         output::print_effect(match (resolved.tool, resolved.state_mode) {

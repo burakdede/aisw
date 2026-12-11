@@ -334,6 +334,7 @@ fn use_json_reports_non_fatal_profile_sync_warnings() {
     let output = env
         .cmd()
         .env("AISW_CLAUDE_AUTH_STORAGE", "file")
+        .env("ANTHROPIC_API_KEY", VALID_CLAUDE_KEY)
         .args(["use", "claude", "personal", "--json"])
         .output()
         .unwrap();
@@ -387,7 +388,8 @@ fn use_claude_shared_emit_env_unsets_claude_config_dir() {
 #[test]
 fn use_claude_applies_credentials_to_active_config_dir() {
     let env = TestEnv::new();
-    add_claude_profile(&env, "work");
+    env.add_fake_tool("claude", "claude 2.3.0");
+    common::add_claude_oauth_profile(&env, "work", VALID_CLAUDE_KEY);
     let active_config_dir = env.fake_home.join("claude-isolated");
     std::fs::create_dir_all(&active_config_dir).unwrap();
     std::fs::write(
@@ -398,7 +400,7 @@ fn use_claude_applies_credentials_to_active_config_dir() {
 
     env.cmd()
         .env("CLAUDE_CONFIG_DIR", &active_config_dir)
-        .args(["use", "claude", "work"])
+        .args(["use", "claude", "work", "--state-mode", "shared"])
         .assert()
         .success();
 
@@ -845,7 +847,10 @@ fn use_without_emit_env_prints_switched_message() {
         .stdout(contains("aisw status"));
 
     let live = env.fake_home.join(".claude").join(".credentials.json");
-    assert!(live.exists(), "live Claude credentials should be written");
+    assert!(
+        !live.exists(),
+        "API activation must not write an ignored credential file"
+    );
 }
 
 #[test]
@@ -1043,14 +1048,8 @@ fn failed_claude_switch_does_not_advance_active_profile_or_live_credentials() {
     let env = TestEnv::new();
     env.add_fake_tool("claude", "claude 2.3.0");
 
-    env.cmd()
-        .args(["add", "claude", "old", "--api-key", VALID_CLAUDE_KEY])
-        .assert()
-        .success();
-    env.cmd()
-        .args(["add", "claude", "new", "--api-key", VALID_CLAUDE_KEY_ALT])
-        .assert()
-        .success();
+    common::add_claude_oauth_profile(&env, "old", VALID_CLAUDE_KEY);
+    common::add_claude_oauth_profile(&env, "new", VALID_CLAUDE_KEY_ALT);
     env.cmd().args(["use", "claude", "old"]).assert().success();
 
     let live_path = env.fake_home.join(".claude").join(".credentials.json");
@@ -1332,14 +1331,15 @@ fn use_quiet_suppresses_human_summary_output() {
 fn use_claude_writes_keychain_when_keychain_backend_selected() {
     let env = TestEnv::new();
     add_fake_security_tool(&env);
-    add_claude_profile(&env, "work");
+    env.add_fake_tool("claude", "claude 2.3.0");
+    common::add_claude_oauth_profile(&env, "work", VALID_CLAUDE_KEY);
 
     env.cmd()
         .env("AISW_CLAUDE_AUTH_STORAGE", "keychain")
         .env("AISW_CLAUDE_KEYCHAIN_SCHEME", "shared")
         .env("AISW_SECURITY_BIN", env.bin_dir.join("security"))
         .env("USER", "tester")
-        .args(["use", "claude", "work"])
+        .args(["use", "claude", "work", "--state-mode", "shared"])
         .assert()
         .success();
 
@@ -1402,13 +1402,7 @@ fn failing_claude_use_does_not_leak_api_key() {
     let env = TestEnv::new();
     add_claude_profile(&env, "work");
 
-    let live_dir = env.fake_home.join(".claude");
-    std::fs::create_dir_all(&live_dir).unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&live_dir, std::fs::Permissions::from_mode(0o555)).unwrap();
-    }
+    std::fs::create_dir(env.aisw_home.join("config.json.tmp")).unwrap();
 
     let output = env.output(&["use", "claude", "work"]);
     assert!(!output.status.success(), "use should fail");

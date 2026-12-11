@@ -293,11 +293,7 @@ fn status_json_has_expected_keys() {
     assert_eq!(claude["active_profile"], "work");
     assert_eq!(claude["state_mode"], "isolated");
     assert_eq!(claude["claude_auth_classification"], "api_key");
-    if cfg!(target_os = "macos") {
-        assert!(claude["active_profile_applied"].is_null());
-    } else {
-        assert_eq!(claude["active_profile_applied"], true);
-    }
+    assert_eq!(claude["active_profile_applied"], false);
     assert_eq!(claude["credentials_present"], true);
     assert_eq!(claude["permissions_ok"], true);
     assert!(claude["live_state_diagnostic"].is_null());
@@ -569,18 +565,11 @@ fn status_reports_live_tool_config_mismatch_for_active_claude_profile() {
     let env = TestEnv::new();
     add_and_activate_claude(&env, "work");
 
-    std::fs::remove_file(env.fake_home.join(".claude").join(".credentials.json")).unwrap();
-
-    let assertion = env.cmd().args(["status"]).assert().success();
-    if cfg!(target_os = "macos") {
-        assertion.stdout(contains(
-            "stored in profile files; Claude reads live macOS Keychain",
-        ));
-    } else {
-        assertion.stdout(contains(
-            "live tool config does not match the active profile",
-        ));
-    }
+    env.cmd()
+        .args(["status"])
+        .assert()
+        .success()
+        .stdout(contains("ANTHROPIC_API_KEY does not select this profile"));
 }
 
 #[test]

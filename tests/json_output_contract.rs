@@ -90,11 +90,7 @@ fn status_json_contract_snapshot() {
             entry["binary_path"] = serde_json::Value::String("<path>".to_owned());
         }
     }
-    let expected_claude_active_applied = if cfg!(target_os = "macos") {
-        serde_json::Value::Null
-    } else {
-        serde_json::Value::Bool(true)
-    };
+    let expected_claude_active_applied = serde_json::Value::Bool(false);
 
     let expected = serde_json::json!([
         {

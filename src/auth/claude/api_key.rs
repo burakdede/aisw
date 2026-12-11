@@ -6,6 +6,7 @@ use chrono::Utc;
 use crate::config::{AuthMethod, ConfigStore, CredentialBackend, ProfileMeta};
 use crate::profile::ProfileStore;
 use crate::types::Tool;
+use sha2::{Digest, Sha256};
 
 use super::super::files;
 use super::super::identity;
@@ -144,4 +145,84 @@ pub fn read_api_key_with_backend(
                 name
             )
         })
+}
+
+const KEY_OWNER: &str = "AISW_CLAUDE_API_KEY_SHA256";
+
+fn key_digest(key: &str) -> String {
+    format!("{:x}", Sha256::digest(key.as_bytes()))
+}
+
+fn environment_value(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|value| !value.is_empty())
+}
+
+pub(crate) fn overriding_auth_environment() -> Option<&'static str> {
+    [
+        "ANTHROPIC_AUTH_TOKEN",
+        "CLAUDE_CODE_USE_BEDROCK",
+        "CLAUDE_CODE_USE_VERTEX",
+        "CLAUDE_CODE_USE_FOUNDRY",
+    ]
+    .into_iter()
+    .find(|name| {
+        environment_value(name).is_some_and(|value| {
+            !name.starts_with("CLAUDE_CODE_USE_")
+                || !matches!(value.to_ascii_lowercase().as_str(), "0" | "false")
+        })
+    })
+}
+
+pub(crate) fn api_key_environment_matches(
+    profile_store: &ProfileStore,
+    name: &str,
+    backend: CredentialBackend,
+) -> Result<bool> {
+    let key = read_api_key_with_backend(profile_store, name, backend)?;
+    Ok(overriding_auth_environment().is_none()
+        && environment_value("ANTHROPIC_API_KEY").as_deref() == Some(key.as_str()))
+}
+
+pub(crate) fn oauth_environment_is_clear() -> bool {
+    overriding_auth_environment().is_none()
+        && environment_value("ANTHROPIC_API_KEY").is_none()
+        && environment_value("CLAUDE_CODE_OAUTH_TOKEN").is_none()
+        && environment_value("ANTHROPIC_PROFILE").is_none()
+}
+
+pub(crate) fn credential_env_lines(
+    profile_store: &ProfileStore,
+    name: &str,
+    backend: CredentialBackend,
+    auth_method: AuthMethod,
+) -> Result<Vec<String>> {
+    if let Some(variable) = overriding_auth_environment() {
+        bail!("{variable} overrides Claude profile authentication. Remove it from this shell before switching Claude profiles.");
+    }
+    match auth_method {
+        AuthMethod::ApiKey => {
+            let key = read_api_key_with_backend(profile_store, name, backend)?;
+            validate_api_key(&key)?;
+            Ok(vec![
+                files::export_line("ANTHROPIC_API_KEY", &key),
+                files::export_line(KEY_OWNER, &key_digest(&key)),
+            ])
+        }
+        AuthMethod::OAuth => {
+            let mut lines = Vec::new();
+            if let Some(key) = environment_value("ANTHROPIC_API_KEY") {
+                if environment_value(KEY_OWNER).as_deref() != Some(key_digest(&key).as_str()) {
+                    bail!("ANTHROPIC_API_KEY is set outside AISW and overrides Claude OAuth. Remove it from this shell before switching to OAuth.");
+                }
+                lines.push(files::unset_line("ANTHROPIC_API_KEY"));
+            }
+            for variable in ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_PROFILE"] {
+                if environment_value(variable).is_some() {
+                    bail!("{variable} overrides the stored Claude OAuth profile. Remove it from this shell before switching to OAuth.");
+                }
+            }
+            lines.push(files::unset_line(KEY_OWNER));
+            Ok(lines)
+        }
+    }
 }

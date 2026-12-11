@@ -101,11 +101,13 @@ On Linux, if the Secret Service daemon is not available at runtime (e.g. headles
 - Interactive OAuth: spawns `claude auth login`. When Claude's install supports profile-owned auth, `aisw` points login at the profile `CLAUDE_CONFIG_DIR`, waits for a non-empty credential payload, and reads account metadata from that directory; otherwise it polls Claude's live credential file and Keychain for changes and captures the result there.
 
 **How `aisw use` applies credentials:**
-- Detects whether the live tool is reading from file or Keychain.
-- Writes the full credential payload to the appropriate location.
+- API keys: the shell hook or evaluated `--emit-env` exports `ANTHROPIC_API_KEY` from the saved profile, with either managed backend and state mode. Direct use records the selection but cannot update its parent shell; status and verify check the inherited environment. AISW's saved `apiKey` field remains readable but is not an upstream runtime format.
+- OAuth: detects whether the live tool reads file or Keychain and writes the full credential payload to that location.
 - Updates the `oauthAccount` field in `~/.claude.json` if the profile includes OAuth account metadata.
 - With `--state-mode isolated`: sets `CLAUDE_CONFIG_DIR` to the profile directory so Claude reads config, history, and extensions from a profile-specific location.
 - With `--state-mode shared`: unsets `CLAUDE_CONFIG_DIR` so Claude reads its standard config directory.
+
+An API-to-OAuth switch clears the API-key export only while it matches AISW's SHA-256 ownership marker. Externally replaced keys, bearer tokens and cloud-provider variables are preserved and diagnosed before emitting changes. Settings helpers, managed policy and Claude's interactive API-key approval can still affect upstream authentication; use `claude auth status` or `/status` to inspect Claude itself.
 
 **Important Claude limitation:** when Claude OAuth is backed by the legacy shared live Keychain entry, `CLAUDE_CONFIG_DIR` does not isolate the actual OAuth credential owner. `aisw` blocks isolated mode for that case before mutating live state and points the user to shared mode or API key / token-based alternatives. When Claude scopes auth by `CLAUDE_CONFIG_DIR`, isolated mode remains the durable path. This is an upstream storage limitation, not `aisw` corruption.
 

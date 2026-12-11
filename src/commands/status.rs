@@ -110,13 +110,23 @@ fn assess_live_state(
     user_home: &Path,
 ) -> Result<LiveActivation> {
     let applied = match tool {
-        Tool::Claude => auth::claude::live_credentials_match(
-            profile_store,
-            profile_name,
-            credential_backend,
-            user_home,
-            state_mode,
-        )?,
+        Tool::Claude if auth_method == AuthMethod::ApiKey => {
+            auth::claude::api_key_environment_matches(
+                profile_store,
+                profile_name,
+                credential_backend,
+            )?
+        }
+        Tool::Claude => {
+            auth::claude::oauth_environment_is_clear()
+                && auth::claude::live_credentials_match(
+                    profile_store,
+                    profile_name,
+                    credential_backend,
+                    user_home,
+                    state_mode,
+                )?
+        }
         Tool::Codex => match auth_method {
             AuthMethod::ApiKey => auth::codex::api_key_live_files_match(
                 profile_store,
@@ -341,9 +351,14 @@ fn collect_active_profile_status(
         Tool::Gemini => {}
     }
 
-    let (applied, live_state_diagnostic) = if !credentials_present {
+    let overridden_claude_oauth = tool == Tool::Claude
+        && meta.auth_method == AuthMethod::OAuth
+        && !auth::claude::oauth_environment_is_clear();
+    let (applied, live_state_diagnostic) = if !credentials_present || overridden_claude_oauth {
         (Some(false), None)
-    } else if should_skip_live_verification(tool, meta.credential_backend) {
+    } else if meta.auth_method == AuthMethod::OAuth
+        && should_skip_live_verification(tool, meta.credential_backend)
+    {
         (None, None)
     } else {
         match assess_live_state(
@@ -524,6 +539,9 @@ fn status_message(s: &ToolStatus) -> &'static str {
         return "credentials present (stored in profile files; Claude reads live macOS Keychain)";
     }
     if s.active_profile_applied == Some(false) {
+        if s.tool == Tool::Claude && s.auth_method.as_deref() == Some("api_key") {
+            return "credentials present, but ANTHROPIC_API_KEY does not select this profile; use the shell hook or --emit-env";
+        }
         return "credentials present, but live tool config does not match the active profile";
     }
     "credentials present (validity not checked)"
@@ -983,6 +1001,7 @@ mod tests {
     fn active_profile_reflected_in_status() {
         let _g = crate::SPAWN_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         let _storage = EnvVarGuard::set("AISW_CLAUDE_AUTH_STORAGE", "file");
+        let _key = EnvVarGuard::set("ANTHROPIC_API_KEY", CLAUDE_KEY);
         let tmp = tempdir().unwrap();
         let ps = ProfileStore::new(tmp.path());
         let cs = ConfigStore::new(tmp.path());
@@ -1008,11 +1027,7 @@ mod tests {
         let statuses = collect_status(tmp.path(), tmp.path(), &empty_path()).unwrap();
         let claude = statuses.iter().find(|s| s.tool == Tool::Claude).unwrap();
         assert_eq!(claude.active_profile.as_deref(), Some("work"));
-        if cfg!(target_os = "macos") {
-            assert_eq!(claude.active_profile_applied, None);
-        } else {
-            assert_eq!(claude.active_profile_applied, Some(true));
-        }
+        assert_eq!(claude.active_profile_applied, Some(true));
         assert!(claude.credentials_present);
         assert!(claude.permissions_ok);
     }
@@ -1302,9 +1317,10 @@ mod tests {
     }
 
     #[test]
-    fn claude_live_state_is_applied_when_live_credentials_match() {
+    fn claude_api_key_live_state_is_applied_when_environment_matches() {
         let _g = crate::SPAWN_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         let _storage = EnvVarGuard::set("AISW_CLAUDE_AUTH_STORAGE", "file");
+        let _key = EnvVarGuard::set("ANTHROPIC_API_KEY", CLAUDE_KEY);
         let tmp = tempdir().unwrap();
         let profile_store = ProfileStore::new(tmp.path());
         let config_store = ConfigStore::new(tmp.path());
@@ -1356,7 +1372,7 @@ mod tests {
     }
 
     #[test]
-    fn macos_claude_file_profile_skips_live_keychain_verification() {
+    fn macos_claude_file_api_profile_requires_environment_verification() {
         if !cfg!(target_os = "macos") {
             return;
         }
@@ -1377,10 +1393,10 @@ mod tests {
             collect_status(tmp.path(), tmp.path(), &bin_dir.as_os_str().to_owned()).unwrap();
         let claude = statuses.iter().find(|s| s.tool == Tool::Claude).unwrap();
         assert_eq!(claude.credential_backend.as_deref(), Some("file"));
-        assert_eq!(claude.active_profile_applied, None);
+        assert_eq!(claude.active_profile_applied, Some(false));
         assert_eq!(
             status_message(claude),
-            "credentials present (stored in profile files; Claude reads live macOS Keychain)"
+            "credentials present, but ANTHROPIC_API_KEY does not select this profile; use the shell hook or --emit-env"
         );
     }
 
