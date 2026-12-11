@@ -123,6 +123,34 @@ fn native_store_interoperability_probe() {
     };
     let key_a = "sk-aaaaaaa-synthetic-aaaaaaaa";
     let key_b = "sk-bbbbbbb-synthetic-bbbbbbbb";
+    #[cfg(target_os = "macos")]
+    if std::env::var("AISW_CODEX_PREAUTHORIZE_OWNED_ENTRY").as_deref() == Ok("1") {
+        stage("initialize-owned-entry");
+        let current = std::env::current_exe().unwrap();
+        let mut command = Command::new("/usr/bin/security");
+        command.args(["add-generic-password", "-s", service, "-a", &account]);
+        for app in [
+            current.as_path(),
+            binary.as_path(),
+            std::path::Path::new("/usr/bin/security"),
+        ] {
+            command.arg("-T").arg(app);
+        }
+        let mut child = command
+            .arg("-w")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("owned native entry initialization could not start");
+        let mut secret = serde_json::to_vec(&serde_json::json!({"OPENAI_API_KEY":key_a})).unwrap();
+        secret.push(b'\n');
+        child.stdin.take().unwrap().write_all(&secret).unwrap();
+        assert!(
+            child.wait_with_output().unwrap().status.success(),
+            "owned native entry initialization failed"
+        );
+    }
     stage("login-a");
     assert!(
         invoke(&["login", "--with-api-key"], Some(key_a))

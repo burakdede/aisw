@@ -37,6 +37,7 @@ test('interop orchestration invokes one exact test with isolated environment and
                 : 'test result: ok. 0 passed;', stderr: '' };
         } });
       assert.equal(report.status, outcome === 'success' ? 'passed' : 'failed');
+      assert.equal(report.initialOwnership, 'upstream-created-entry');
       if (outcome === 'failure') assert.equal(report.reason, 'AISW native read failed');
       if (outcome === 'no-tests') assert.equal(report.reason, 'native-interop-test-not-executed');
       if (outcome === 'timeout') {
@@ -49,6 +50,27 @@ test('interop orchestration invokes one exact test with isolated environment and
       assert(!JSON.stringify(report).includes('do-not-publish-native-value'));
     }
   } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('owned-entry experiment is explicit and distinct from upstream-created credentials', async () => {
+  const owned = { ...session, AISW_CODEX_PREAUTHORIZE_OWNED_ENTRY: '1' };
+  if (process.platform !== 'darwin') {
+    await assert.rejects(nativeInteropCandidate({ session: owned }), /macOS-only/);
+    return;
+  }
+  const root = await mkdtemp(join(tmpdir(), 'aisw-owned-interop-test-'));
+  try {
+    await mkdir(join(root, 'bin'));
+    const binary = join(root, 'bin/codex');
+    await writeFile(binary, 'executable fixture');
+    const report = await nativeInteropCandidate({ root: join(root, 'owned'), binary, testBinary: 'fixture-test', session: owned,
+      execute: async (_command, _args, { env }) => {
+        assert.equal(env.AISW_CODEX_PREAUTHORIZE_OWNED_ENTRY, '1');
+        return { code: 0, stdout: 'test auth::codex::native_store_canary::native_store_interoperability_probe ... ok\ntest result: ok. 1 passed;', stderr: '' };
+      } });
+    assert.equal(report.initialOwnership, 'aisw-initialized-owned-entry');
+    assert.equal(report.status, 'passed');
+  } finally { await rm(root, { force: true, recursive: true }); }
 });
 
 test('extraction selects one member and cleans partial oversized or missing output', { skip: process.platform === 'win32' }, async () => {

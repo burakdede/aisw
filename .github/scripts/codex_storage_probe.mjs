@@ -244,6 +244,8 @@ export async function storageCandidate({ root, binary, store, execute, session, 
 }
 
 export async function nativeInteropCandidate({ root, binary, testBinary, execute, session, prepareNativeHome }) {
+  const ownedEntryInitialization = session?.AISW_CODEX_PREAUTHORIZE_OWNED_ENTRY === '1';
+  if (ownedEntryInitialization && process.platform !== 'darwin') throw new Error('Owned-entry initialization is a macOS-only experiment');
   const env = nativeEnvironment(root, join(dirname(root), 'bin'), session);
   for (const directory of [env.HOME, env.CODEX_HOME, env.TMPDIR]) {
     await mkdir(directory, { recursive: true, mode: 0o700 });
@@ -254,6 +256,7 @@ export async function nativeInteropCandidate({ root, binary, testBinary, execute
     GITHUB_ACTIONS: process.env.GITHUB_ACTIONS || '', RUNNER_ENVIRONMENT: process.env.RUNNER_ENVIRONMENT || '',
     AISW_ENABLE_REAL_CREDENTIAL_STORE_CANARY: '1', AISW_CODEX_INTEROP_ROOT: root,
     AISW_CODEX_INTEROP_BINARY: binary,
+    AISW_CODEX_PREAUTHORIZE_OWNED_ENTRY: ownedEntryInitialization ? '1' : '0',
   }, cwd: env.HOME, timeoutMs: 60_000 };
   if (prepareNativeHome) await prepareNativeHome(options);
   const before = await fileDigest(binary);
@@ -265,7 +268,7 @@ export async function nativeInteropCandidate({ root, binary, testBinary, execute
     processFailure = error.message === 'Probe timed out' ? 'process-timeout' : 'native-interop-process-error';
     result = { code: null, stdout: '', stderr: '' };
   }
-  const stageNames = ['initial-native-read', 'login-a', 'select-a', 'native-library-read', 'snapshot-a', 'login-b', 'select-b', 'read-b',
+  const stageNames = ['initial-native-read', 'initialize-owned-entry', 'login-a', 'select-a', 'native-library-read', 'snapshot-a', 'login-b', 'select-b', 'read-b',
     'replace-native', 'check-replacement', 'restore-a', 'select-restored-a', 'logout', 'cleanup', 'complete'];
   const stageText = await readFile(join(root, 'interop-stage'), 'utf8').catch(error => {
     if (error.code === 'ENOENT') return undefined;
@@ -284,7 +287,8 @@ export async function nativeInteropCandidate({ root, binary, testBinary, execute
   const executed = output.includes('test auth::codex::native_store_canary::native_store_interoperability_probe ... ok')
     && output.includes('test result: ok. 1 passed;');
   const passed = result.code === 0 && executed;
-  const stages = ['hosted runner required', 'disposable hosted runner required', 'native-store opt-in required',
+  const stages = ['owned native entry initialization could not start', 'owned native entry initialization failed',
+    'hosted runner required', 'disposable hosted runner required', 'native-store opt-in required',
     'AISW native read failed', 'AISW could not see Codex native entry A', 'AISW could not see native entry B',
     'AISW read stale native auth after Codex replacement', 'AISW could not replace the owned native entry',
     'Codex ignored the native entry written by AISW', 'AISW could not restore native snapshot A',
@@ -292,6 +296,7 @@ export async function nativeInteropCandidate({ root, binary, testBinary, execute
   const plaintext = await containsPlaintext(root, ['sk-aaaaaaa-synthetic-aaaaaaaa', 'sk-bbbbbbb-synthetic-bbbbbbbb'], await realpath(binary));
   const unchanged = await fileDigest(binary) === before;
   return { store: 'aisw-native-transport', status: passed && !plaintext && unchanged ? 'passed' : 'failed',
+    initialOwnership: ownedEntryInitialization ? 'aisw-initialized-owned-entry' : 'upstream-created-entry',
     coverage: 'actual-aisw-native-snapshot-restore', providerSession: 'not-tested', lastStage, nativeReadControl,
     checks: [{ name: 'native-round-trip', status: passed ? 'passed' : 'failed' },
       { name: 'no-runtime-plaintext', status: plaintext ? 'failed' : 'passed' },

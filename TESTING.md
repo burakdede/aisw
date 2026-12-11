@@ -48,6 +48,16 @@ against exact official binaries. This opt-in experiment checks upstream
 capabilities; it does not certify an AISW native-store adapter or a real
 provider session.
 
+The separate `codex_owned_runtime_probe=true` input, with
+`codex_probe_os=macos-15-intel`, initializes an absent, disposable scoped
+entry with trust limited to the exact Codex/test executables and the system
+security helper. It then runs the same native transport round trip, including
+upstream replacements and AISW corruption/restore. Reports distinguish
+`aisw-initialized-owned-entry` from `upstream-created-entry`. Synthetic content
+goes over stdin; no update/allow-all option is used. This test-only experiment
+does not alter production storage or existing Keychain access lists and does
+not establish native import support.
+
 ```bash
 gh workflow run credential-store-canary.yml --ref <task-branch> \
   -f run_canary=false -f codex_storage_probe=true
