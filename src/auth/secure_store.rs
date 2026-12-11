@@ -29,7 +29,19 @@ pub fn write_profile_secret(tool: Tool, profile_name: &str, bytes: &[u8]) -> Res
         &profile_account(tool, profile_name),
         bytes,
     )
-    .map_err(enrich_system_keyring_error)
+    .map_err(enrich_system_keyring_error)?;
+    verify_profile_secret(tool, profile_name, bytes)
+}
+
+fn verify_profile_secret(tool: Tool, profile_name: &str, bytes: &[u8]) -> Result<()> {
+    if read_profile_secret(tool, profile_name)?.as_deref() != Some(bytes) {
+        bail!(
+            "system keyring did not retain the credentials for {} profile '{}'",
+            tool,
+            profile_name
+        );
+    }
+    Ok(())
 }
 
 pub fn delete_profile_secret(tool: Tool, profile_name: &str) -> Result<()> {
@@ -121,6 +133,33 @@ mod tests {
     use std::ffi::OsString;
     use std::time::{SystemTime, UNIX_EPOCH};
     use tempfile::tempdir;
+
+    #[test]
+    fn verification_rejects_missing_changed_and_unreadable_secrets() {
+        let _lock = crate::SPAWN_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let dir = tempdir().unwrap();
+        let _keyring =
+            super::super::test_overrides::EnvVarGuard::set("AISW_KEYRING_TEST_DIR", dir.path());
+        assert!(verify_profile_secret(Tool::Codex, "work", b"expected").is_err());
+        write_profile_secret(Tool::Codex, "work", b"stored").unwrap();
+        let error = verify_profile_secret(Tool::Codex, "work", b"expected").unwrap_err();
+        assert!(!error.to_string().contains("stored"));
+        assert!(!error.to_string().contains("expected"));
+        delete_profile_secret(Tool::Codex, "work").unwrap();
+        let account = if cfg!(windows) {
+            format!(
+                "h_{}",
+                b"profile:codex:work"
+                    .iter()
+                    .map(|b| format!("{b:02x}"))
+                    .collect::<String>()
+            )
+        } else {
+            "profile:codex:work".to_owned()
+        };
+        std::fs::create_dir_all(dir.path().join("aisw").join(account).join("secret")).unwrap();
+        assert!(verify_profile_secret(Tool::Codex, "work", b"expected").is_err());
+    }
 
     struct CanaryCleanup {
         accounts: Vec<String>,
