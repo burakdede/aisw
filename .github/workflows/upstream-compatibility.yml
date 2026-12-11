@@ -43,7 +43,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: upstream-compatibility-${{ github.ref }}-${{ inputs.ref }}
+  group: upstream-compatibility-${{ github.ref }}-${{ inputs.ref }}-${{ inputs.runner || 'all' }}-${{ inputs.incompatible_fixture || false }}
   cancel-in-progress: false
 
 jobs:
@@ -129,6 +129,9 @@ jobs:
           "AISW_STORAGE_PROBE_ROOT=$root" >> $env:GITHUB_ENV
           "AISW_PROFILE_POWERSHELL=$((Get-Process -Id $PID).Path)" >> $env:GITHUB_ENV
           if (!(Get-Command gpg -ErrorAction SilentlyContinue)) { choco install gnupg --yes --no-progress; if ($LASTEXITCODE) { throw 'GPG installation failed' } }
+      - name: Test Windows profile ownership before downloads
+        if: runner.os == 'Windows'
+        run: node .github/scripts/upstream_runner.mjs preflight "${{ env.AISW_STORAGE_PROBE_ROOT }}"
       - name: Acquire only frozen verified artifacts
         run: node .github/scripts/upstream_runner.mjs acquire "${{ env.AISW_STORAGE_PROBE_ROOT }}" upstream-plan.json "${{ needs.freeze.outputs.commit }}"
       - name: Install Linux build dependencies

@@ -62,8 +62,8 @@ if ($Action -eq 'acquire') {
         $lease.run -ne $env:GITHUB_RUN_ID -or $lease.attempt -ne $env:GITHUB_RUN_ATTEMPT -or $lease.provider -ne $Provider) {
         throw 'Profile lease does not belong to this runner and invocation'
     }
-    $provider = Get-Item -LiteralPath $providerRoot
-    if (!$provider.PSIsContainer -or ($provider.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+    $providerItem = Get-Item -LiteralPath $providerRoot
+    if (!$providerItem.PSIsContainer -or ($providerItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
         [IO.File]::ReadAllText($marker) -ne $nonce) { throw 'Profile ownership verification failed' }
     Remove-Item -LiteralPath $providerRoot -Recurse -Force
     if ($Provider -eq 'claude') {

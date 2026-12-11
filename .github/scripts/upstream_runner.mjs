@@ -74,6 +74,23 @@ async function acquire(root,planPath,commit) {
   }
 }
 
+async function preflight(root) {
+  if (process.platform !== 'win32') throw new Error('Profile preflight requires Windows');
+  for (const provider of ['gemini','codex','claude']) {
+    const path = join(root,`preflight-${provider}`);
+    await mkdir(path,{mode:0o700});
+    const lease = await acquireWindowsProfile(path,provider);
+    try {
+      const competing = join(root,`preflight-refusal-${provider}`);
+      await mkdir(competing,{mode:0o700});
+      let refused = false;
+      try {await acquireWindowsProfile(competing,provider);} catch {refused = true;}
+      if (!refused) throw new Error('Existing provider state was not protected');
+    } finally {await lease.dispose();}
+  }
+  console.log(JSON.stringify({profilePreflight:'passed',providers:['gemini','codex','claude']}));
+}
+
 function executeForPort(port) {
   if (process.platform !== 'darwin') return runProcess;
   const policy = `(version 1) (allow default) (deny network*)
@@ -116,6 +133,8 @@ async function probe(root,commit) {
   const aiswSha256 = createHash('sha256').update(await readFile(join(root,'bin',`aisw-release${suffix}`))).digest('hex');
   const reports = [];
   for (const spec of cases) {
+    const started = Date.now();
+    console.log(JSON.stringify({stage:'provider-case-started',tool:spec.tool,version:spec.version,platform:process.platform,arch:process.arch}));
     let result;
     try {
       if (process.platform === 'linux' && ['claude','antigravity'].includes(spec.tool)) {
@@ -131,9 +150,11 @@ async function probe(root,commit) {
       } else result = await worker(root,spec);
     } catch (error) {
       result = {status:'failed',reason:error.message === 'Probe timed out'?'process-timeout':'provider-probe-failed',
-        diagnostic:error.diagnostic};
+        diagnostic:error.diagnostic || error.probeDiagnostic};
     }
     reports.push({...spec,...result,artifact:artifacts.find(row=>row.tool === spec.tool && row.version === spec.version)});
+    console.log(JSON.stringify({stage:'provider-case-finished',tool:spec.tool,version:spec.version,
+      status:result.status,checks:result.checks?.length || 0,durationMs:Date.now()-started}));
     await writeFile(join(root,'reports/compatibility.json'),JSON.stringify({schemaVersion:1,commit,aiswSha256,fixtureRevision:commit,
       platform:process.platform,arch:process.arch,timestamp:new Date().toISOString(),networkControl:'passed',
       runUrl:`https://github.com/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`,
@@ -146,8 +167,9 @@ async function probe(root,commit) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [mode,root,first,second] = process.argv.slice(2);
-  if (!root || !['acquire','probe','worker'].includes(mode)) throw new Error('Expected acquire|probe|worker and disposable root');
-  if (mode === 'acquire') await acquire(root,first,second);
+  if (!root || !['acquire','probe','worker','preflight'].includes(mode)) throw new Error('Expected acquire|probe|worker|preflight and disposable root');
+  if (mode === 'preflight') await preflight(root);
+  else if (mode === 'acquire') await acquire(root,first,second);
   else if (mode === 'probe') await probe(root,first);
   else {
     const result = await worker(root,{tool:first,version:second});
