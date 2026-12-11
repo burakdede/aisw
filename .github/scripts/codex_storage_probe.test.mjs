@@ -14,26 +14,34 @@ test('interop orchestration invokes one exact test with isolated environment and
     await mkdir(join(root, 'bin'));
     const binary = join(root, 'bin', 'codex');
     await writeFile(binary, 'executable fixture');
-    for (const outcome of ['success', 'failure', 'no-tests']) {
+    for (const outcome of ['success', 'failure', 'no-tests', 'timeout']) {
       const report = await nativeInteropCandidate({ root: join(root, outcome), binary,
         testBinary: join(root, 'bin', 'unit-test'), session,
         execute: async (command, args, { env, timeoutMs }) => {
           assert.equal(command, join(root, 'bin', 'unit-test'));
-          assert.deepEqual(args, ['auth::codex::tests::native_store_interoperability_probe', '--exact', '--ignored', '--nocapture']);
+          assert.deepEqual(args, ['auth::codex::native_store_canary::native_store_interoperability_probe', '--exact', '--ignored', '--nocapture']);
           assert.equal(env.AISW_KEYRING_TEST_DIR, undefined);
           assert.equal(env.GITHUB_TOKEN, undefined);
           assert.equal(env.OPENAI_API_KEY, undefined);
           assert.equal(env.AISW_CODEX_INTEROP_BINARY, binary);
           assert.equal(timeoutMs, 60_000);
           assert.equal(await readFile(join(env.AISW_CODEX_INTEROP_ROOT, 'interop-marker'), 'utf8'), 'aisw-codex-native-interop-v1\n');
+          if (outcome === 'timeout') {
+            await writeFile(join(env.AISW_CODEX_INTEROP_ROOT, 'interop-stage'), 'snapshot-a');
+            throw new Error('Probe timed out');
+          }
           return { code: outcome === 'failure' ? 101 : 0,
             stdout: outcome === 'failure' ? 'AISW native read failed: sk-aaaaaaa-synthetic-aaaaaaaa unexpected-raw-output'
-              : outcome === 'success' ? 'test auth::codex::tests::native_store_interoperability_probe ... ok\ntest result: ok. 1 passed;'
+              : outcome === 'success' ? 'test auth::codex::native_store_canary::native_store_interoperability_probe ... ok\ntest result: ok. 1 passed;'
                 : 'test result: ok. 0 passed;', stderr: '' };
         } });
       assert.equal(report.status, outcome === 'success' ? 'passed' : 'failed');
       if (outcome === 'failure') assert.equal(report.reason, 'AISW native read failed');
       if (outcome === 'no-tests') assert.equal(report.reason, 'native-interop-test-not-executed');
+      if (outcome === 'timeout') {
+        assert.equal(report.reason, 'process-timeout');
+        assert.equal(report.lastStage, 'snapshot-a');
+      }
       assert(!JSON.stringify(report).includes('synthetic'));
       assert(!JSON.stringify(report).includes('unexpected-raw-output'));
     }

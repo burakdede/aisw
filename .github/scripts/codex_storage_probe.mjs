@@ -257,9 +257,23 @@ export async function nativeInteropCandidate({ root, binary, testBinary, execute
   }, cwd: env.HOME, timeoutMs: 60_000 };
   if (prepareNativeHome) await prepareNativeHome(options);
   const before = await fileDigest(binary);
-  const result = await execute(testBinary, ['auth::codex::tests::native_store_interoperability_probe', '--exact', '--ignored', '--nocapture'], options);
+  let processFailure;
+  let result;
+  try {
+    result = await execute(testBinary, ['auth::codex::native_store_canary::native_store_interoperability_probe', '--exact', '--ignored', '--nocapture'], options);
+  } catch (error) {
+    processFailure = error.message === 'Probe timed out' ? 'process-timeout' : 'native-interop-process-error';
+    result = { code: null, stdout: '', stderr: '' };
+  }
+  const stageNames = ['initial-native-read', 'login-a', 'select-a', 'snapshot-a', 'login-b', 'select-b', 'read-b',
+    'replace-native', 'check-replacement', 'restore-a', 'select-restored-a', 'logout', 'cleanup', 'complete'];
+  const stageText = await readFile(join(root, 'interop-stage'), 'utf8').catch(error => {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  });
+  const lastStage = stageNames.includes(stageText) ? stageText : undefined;
   const output = `${result.stdout}\n${result.stderr}`;
-  const executed = output.includes('test auth::codex::tests::native_store_interoperability_probe ... ok')
+  const executed = output.includes('test auth::codex::native_store_canary::native_store_interoperability_probe ... ok')
     && output.includes('test result: ok. 1 passed;');
   const passed = result.code === 0 && executed;
   const stages = ['hosted runner required', 'disposable hosted runner required', 'native-store opt-in required',
@@ -270,11 +284,11 @@ export async function nativeInteropCandidate({ root, binary, testBinary, execute
   const plaintext = await containsPlaintext(root, ['sk-aaaaaaa-synthetic-aaaaaaaa', 'sk-bbbbbbb-synthetic-bbbbbbbb'], await realpath(binary));
   const unchanged = await fileDigest(binary) === before;
   return { store: 'aisw-native-transport', status: passed && !plaintext && unchanged ? 'passed' : 'failed',
-    coverage: 'actual-aisw-native-snapshot-restore', providerSession: 'not-tested',
+    coverage: 'actual-aisw-native-snapshot-restore', providerSession: 'not-tested', lastStage,
     checks: [{ name: 'native-round-trip', status: passed ? 'passed' : 'failed' },
       { name: 'no-runtime-plaintext', status: plaintext ? 'failed' : 'passed' },
       { name: 'verified-executable-unchanged', status: unchanged ? 'passed' : 'failed' }],
-    ...(!passed ? { reason: stages.find(stage => output.includes(stage)) || (result.code === 0 ? 'native-interop-test-not-executed' : 'native-interop-failed'),
+    ...(!passed ? { reason: processFailure || stages.find(stage => output.includes(stage)) || (result.code === 0 ? 'native-interop-test-not-executed' : 'native-interop-failed'),
       diagnostic: failureDiagnostic(result, root, ['sk-aaaaaaa-synthetic-aaaaaaaa', 'sk-bbbbbbb-synthetic-bbbbbbbb']) } : {}) };
 }
 
