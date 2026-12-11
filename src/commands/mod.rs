@@ -52,7 +52,13 @@ pub fn dispatch(cli: Cli) -> Result<()> {
                      Re-run with --yes, or omit --non-interactive."
                 );
             }
-            init::run_inner(&home, &user_home, shell_env.as_deref(), args.yes)?;
+            init::run_inner(
+                &home,
+                &user_home,
+                shell_env.as_deref(),
+                args.yes,
+                args.no_shell_hook,
+            )?;
         }
         Command::Uninstall(args) => {
             let user_home =

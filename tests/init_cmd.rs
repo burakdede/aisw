@@ -68,6 +68,82 @@ fn init_is_idempotent_for_shell_hook() {
 }
 
 #[test]
+fn init_no_shell_hook_preserves_shell_files() {
+    let paths = [
+        ".bashrc",
+        ".bash_profile",
+        ".zshrc",
+        ".config/fish/config.fish",
+        ".config/powershell/Microsoft.PowerShell_profile.ps1",
+        "Documents/PowerShell/Microsoft.PowerShell_profile.ps1",
+    ];
+    for shell in [
+        Some("bash"),
+        Some("zsh"),
+        Some("fish"),
+        Some("pwsh"),
+        Some("nu"),
+        None,
+    ] {
+        for existing in [false, true] {
+            let env = TestEnv::new();
+            if existing {
+                for path in paths {
+                    let path = env.fake_home.join(path);
+                    fs::create_dir_all(path.parent().unwrap()).unwrap();
+                    fs::write(path, b"# Keep my shell configuration\n").unwrap();
+                }
+            }
+            let mut cmd = env.cmd();
+            cmd.args(["init", "--yes", "--no-shell-hook"]);
+            if let Some(shell) = shell {
+                cmd.env("SHELL", shell);
+            } else {
+                cmd.env_remove("SHELL");
+            }
+            cmd.assert()
+                .success()
+                .stdout(contains("Skipping shell hook installation"))
+                .stdout(contains("Setup complete"));
+            env.assert_home_file_exists("config.json");
+            for path in paths {
+                let path = env.fake_home.join(path);
+                if existing {
+                    assert_eq!(fs::read(path).unwrap(), b"# Keep my shell configuration\n");
+                } else {
+                    assert!(!path.exists(), "opt-out created {}", path.display());
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn init_json_requires_explicit_shell_opt_out() {
+    let env = TestEnv::new();
+    let rc = env.fake_home.join(".zshrc");
+    fs::write(&rc, b"# Preserve existing config\n").unwrap();
+    env.cmd()
+        .args(["init", "--json"])
+        .env("SHELL", "zsh")
+        .assert()
+        .failure()
+        .stdout(contains("requires --no-shell-hook"));
+    let output = env
+        .cmd()
+        .args(["init", "--json", "--no-shell-hook"])
+        .env("SHELL", "zsh")
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let json: serde_json::Value = serde_json::from_slice(&output).unwrap();
+    assert_eq!(json["result"]["shell"]["action"], "skipped");
+    assert_eq!(fs::read(rc).unwrap(), b"# Preserve existing config\n");
+}
+
+#[test]
 fn init_appends_zsh_hook_to_zshrc() {
     let env = TestEnv::new();
     env.cmd()
@@ -144,6 +220,37 @@ fn init_imports_claude_credentials() {
     assert_eq!(config["active"]["claude"], "default");
     let live = fs::read(env.fake_home.join(".claude").join(".credentials.json")).unwrap();
     assert_eq!(live, b"{\"token\":\"oauth\"}");
+}
+
+#[test]
+fn init_no_shell_hook_still_imports_credentials() {
+    let env = TestEnv::new();
+    let root = env.fake_home.join(".claude");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(
+        root.join(".credentials.json"),
+        br#"{"token":"synthetic-oauth"}"#,
+    )
+    .unwrap();
+    env.cmd()
+        .args(["init", "--yes", "--no-shell-hook"])
+        .env("SHELL", "zsh")
+        .assert()
+        .success()
+        .stdout(contains("Skipping shell hook installation"))
+        .stdout(contains("Imported Claude Code credentials"));
+    assert!(!env.fake_home.join(".zshrc").exists());
+    let config: serde_json::Value =
+        serde_json::from_str(&env.read_home_file("config.json")).unwrap();
+    assert_eq!(config["active"]["claude"], "default");
+    assert_eq!(
+        fs::read(
+            env.aisw_home
+                .join("profiles/claude/default/.credentials.json")
+        )
+        .unwrap(),
+        br#"{"token":"synthetic-oauth"}"#
+    );
 }
 
 #[test]
