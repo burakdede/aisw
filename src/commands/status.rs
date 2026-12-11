@@ -117,12 +117,20 @@ fn assess_live_state(
             user_home,
             state_mode,
         )?,
-        Tool::Codex => auth::codex::live_files_match(
-            profile_store,
-            profile_name,
-            credential_backend,
-            user_home,
-        )?,
+        Tool::Codex => match auth_method {
+            AuthMethod::ApiKey => auth::codex::api_key_live_files_match(
+                profile_store,
+                profile_name,
+                credential_backend,
+                user_home,
+            )?,
+            AuthMethod::OAuth => auth::codex::live_files_match(
+                profile_store,
+                profile_name,
+                credential_backend,
+                user_home,
+            )?,
+        },
         Tool::Gemini => match auth_method {
             AuthMethod::ApiKey => auth::gemini::live_env_matches(
                 profile_store,

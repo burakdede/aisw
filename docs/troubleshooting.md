@@ -398,3 +398,12 @@ aisw list --json
 Open an issue at: [github.com/burakdede/aisw/issues](https://github.com/burakdede/aisw/issues)
 
 Include the command you ran, the exact error output, your OS and shell, and the diagnostic output above.
+
+
+## Codex is signed in, but `--from-live` finds no credentials
+
+Codex can keep its login in its native keyring or in process-local ephemeral storage. AISW currently imports a readable `auth.json` snapshot, not those stores. Run `aisw add codex <name>` to authenticate inside a profile, or configure Codex file storage and sign in again before importing. Merely changing `cli_auth_credentials_store` does not export an existing keyring login. An old file can be a stale snapshot; check that it represents the session you intend to import.
+
+New API-key profiles use Codex's `OPENAI_API_KEY` JSON field. Legacy AISW `token` profiles remain readable and are converted when preparing file-profile execution or applying live API-key credentials. Conversion keeps the key and unrelated credential metadata. Existing backups keep their original representation. If a previously imported API-key profile was labeled OAuth, re-import the readable file with `aisw add codex <name> --from-live --yes` to correct its metadata.
+
+See the [official Codex authentication and credential-storage documentation](https://learn.chatgpt.com/docs/auth) and the [schema audited at rust-v0.177.1](https://github.com/openai/codex/blob/rust-v0.177.1/codex-rs/login/src/auth/storage.rs).

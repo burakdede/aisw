@@ -119,15 +119,15 @@ On Linux, if the Secret Service daemon is not available at runtime (e.g. headles
 - Config: `~/.codex/config.toml`
 
 **How `aisw` captures credentials:**
-- `--api-key` / `--from-env`: stores the key directly.
-- `--from-live`: reads `auth.json` or queries the live keyring entry using the account identifier Codex writes there. For ChatGPT-managed auth this is treated as a bootstrap import.
+- `--api-key` / `--from-env`: stores the key in Codex's `OPENAI_API_KEY` JSON field. Legacy AISW profiles using `token` remain readable; file-profile preparation and live API-key activation convert that field without changing the key or unrelated metadata.
+- `--from-live`: imports a readable `auth.json` snapshot from the selected `CODEX_HOME`. It does not query Codex's native keyring or recover process-local `ephemeral` credentials. For ChatGPT-managed auth this is a bootstrap import. When moving from native keyring storage, changing the setting alone does not export the login: authenticate again with file storage, or use interactive `aisw add codex <name>`.
 - Interactive OAuth: sets `CODEX_HOME` to the profile directory and spawns `codex` so the native device-auth flow writes directly into the profile. This is the durable ChatGPT-managed Codex path because refreshes remain tied to that profile-owned state.
 
 **How `aisw use` applies credentials:**
 - Sets `CODEX_HOME` to the profile directory in isolated mode.
 - For API-key profiles, shared mode can unset `CODEX_HOME` and keep the standard Codex directory.
 - For ChatGPT-managed auth, shared mode is intentionally blocked because Codex refreshes that session in place and the resulting refresh/session state is not safely shareable across multiple live owners.
-- For keyring-backed profiles, writes the profile credentials into the keyring account that Codex expects to find.
+- AISW-managed keyring snapshots are separate from Codex-native keyring entries. The current live-activation adapter writes Codex file storage; selecting a managed keyring backend does not make native keyring import available.
 
 **State mode:** `CODEX_HOME` overrides where Codex reads its entire config and auth state. Isolated mode gives each profile a fully separate Codex environment and is the only supported durable mode for ChatGPT-managed Codex auth.
 

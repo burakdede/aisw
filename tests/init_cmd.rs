@@ -541,7 +541,9 @@ fn init_reports_codex_local_state_without_importable_auth() {
         .stdout(contains("Auth storage"))
         .stdout(contains("keyring"))
         .stdout(contains("keyring-backed auth"))
-        .stdout(contains("could not locate a readable credential there"));
+        .stdout(contains("aisw imports auth.json only"))
+        .stdout(contains("sign in again before importing"))
+        .stdout(contains("could not locate a readable credential there").not());
 
     assert!(!env
         .aisw_home
@@ -1283,4 +1285,66 @@ fn init_allows_unresolved_oauth_identity_without_warning() {
         .join("default")
         .join("auth.json")
         .exists());
+}
+
+#[test]
+fn init_detects_current_codex_api_key_credentials() {
+    let env = TestEnv::new();
+    env.add_fake_tool("codex", "codex-cli 0.177.1");
+    let root = env.fake_home.join(".codex");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(
+        root.join("auth.json"),
+        br#"{"OPENAI_API_KEY":"sk-synthetic-init"}"#,
+    )
+    .unwrap();
+    let output = env
+        .cmd()
+        .args(["init", "--json", "--no-shell-hook", "--detect-live"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let json: serde_json::Value = serde_json::from_slice(&output).unwrap();
+    let codex = json["result"]["live_accounts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|account| account["tool"] == "codex")
+        .unwrap();
+    assert_eq!(codex["auth_method"], "api_key");
+    assert_eq!(codex["outcome"], "detected");
+}
+
+#[test]
+fn init_json_reports_codex_native_keyring_import_limit() {
+    let env = TestEnv::new();
+    let root = env.fake_home.join(".codex");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(
+        root.join("config.toml"),
+        b"cli_auth_credentials_store = \"keyring\"\n",
+    )
+    .unwrap();
+    let output = env
+        .cmd()
+        .args(["init", "--json", "--no-shell-hook", "--detect-live"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let json: serde_json::Value = serde_json::from_slice(&output).unwrap();
+    let codex = json["result"]["live_accounts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|account| account["tool"] == "codex")
+        .unwrap();
+    assert_eq!(codex["outcome"], "local_state_without_importable_auth");
+    let note = codex["note"].as_str().unwrap();
+    assert!(note.contains("aisw imports auth.json only"));
+    assert!(note.contains("sign in again before importing"));
+    assert!(!note.contains("or the system keyring"));
 }

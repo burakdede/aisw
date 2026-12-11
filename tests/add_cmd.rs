@@ -1315,3 +1315,25 @@ fn add_keyring_migration_refuses_symlink_cleanup() {
         .stderr(contains("cleanup failed"));
     assert_eq!(fs::read(target).unwrap(), b"preserve me");
 }
+
+#[test]
+fn add_codex_from_live_recognizes_current_api_key_format() {
+    let env = TestEnv::new();
+    let root = env.fake_home.join(".codex");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(
+        root.join("auth.json"),
+        br#"{"OPENAI_API_KEY":"sk-synthetic-import"}"#,
+    )
+    .unwrap();
+    env.cmd()
+        .args(["add", "codex", "work", "--from-live", "--json"])
+        .assert()
+        .success();
+    let config: serde_json::Value =
+        serde_json::from_str(&env.read_home_file("config.json")).unwrap();
+    assert_eq!(
+        config["profiles"]["codex"]["work"]["auth_method"],
+        "api_key"
+    );
+}

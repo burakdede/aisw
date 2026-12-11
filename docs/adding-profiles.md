@@ -87,6 +87,8 @@ aisw add antigravity work --from-live
 
 This is the fastest path if you are already logged in. The captured profile is automatically set as active because those credentials are already live.
 
+Codex `--from-live` imports the readable `auth.json` snapshot; it does not read Codex-native keyring-only or ephemeral sessions. If the live login is in the keyring, prefer interactive `aisw add codex <name>`, or configure upstream file storage and sign in again before importing. A storage setting change alone does not export existing credentials. API-key imports recognize the current `OPENAI_API_KEY` field and the legacy AISW `token` field. AISW's managed `system-keyring` backend is a separate choice from the upstream login store.
+
 For Codex ChatGPT-managed auth, `--from-live` is compatibility/bootstrap only. It captures the current live session, but the durable setup is to re-login directly into the profile with interactive `aisw add codex <name>` so future upstream refreshes stay tied to that profile's own `CODEX_HOME`.
 
 For Codex personal access token sessions, `--from-live` is the current `aisw` path: authenticate upstream with `codex login --with-access-token`, then import that live session. `aisw` treats those profiles separately from ChatGPT-managed refresh-token auth, so the shared-mode ChatGPT block does not apply to them.
