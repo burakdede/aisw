@@ -1,12 +1,46 @@
-import { execFileSync } from 'node:child_process';
-import { chmod, copyFile, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
+import { createWriteStream } from 'node:fs';
+import { chmod, copyFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { downloadArtifact, resolveAgent } from './upstream_compatibility.mjs';
 import { codexReportsKey, isolatedEnvironment, runProcess } from './upstream_probe.mjs';
 
 const versions = ['0.153.4', '0.177.1'];
+
+export async function extractExecutable(archive, destination, member, { maxBytes = 1_000_000_000 } = {}) {
+  const staging = `${destination}.${randomUUID()}.part`;
+  const child = spawn('/usr/bin/tar', ['-xOf', archive, member], {
+    env: { PATH: '/usr/bin:/bin' }, stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  const timer = setTimeout(() => child.kill('SIGKILL'), 60_000);
+  const completion = new Promise((resolve, reject) => {
+    child.on('error', () => reject(new Error('Executable extraction could not start')));
+    child.on('close', code => code === 0 ? resolve() : reject(new Error('Executable extraction failed')));
+  });
+  let size = 0;
+  const transfer = pipeline(child.stdout, new Transform({
+    transform(chunk, encoding, callback) {
+      size += chunk.length;
+      callback(size > maxBytes ? new Error('Extracted executable exceeds the allowed size') : null, chunk);
+    },
+  }), createWriteStream(staging, { flags: 'wx', mode: 0o700 }));
+  try {
+    await Promise.all([completion, transfer]);
+    await rename(staging, destination);
+  } catch (error) {
+    child.kill('SIGKILL');
+    await Promise.allSettled([completion, transfer]);
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    await rm(staging, { force: true });
+  }
+}
 
 export async function acquire(root) {
   await mkdir(join(root, 'bin'), { recursive: true, mode: 0o700 });
@@ -28,16 +62,13 @@ export async function acquire(root) {
     if (spec.format === 'binary') await copyFile(archive, binary);
     else {
       const member = new URL(spec.url).pathname.split('/').at(-1).replace(/\.tar\.gz$/, '');
-      const bytes = execFileSync('/usr/bin/tar', ['-xOf', archive, member], {
-        timeout: 30_000, maxBuffer: 300_000_000, stdio: ['ignore', 'pipe', 'pipe'],
-      });
-      await writeFile(binary, bytes, { mode: 0o700 });
+      await extractExecutable(archive, binary, member);
     }
     await chmod(binary, 0o700);
     await rm(archive);
     artifacts.push({ ...spec, sha256: downloaded.sha256 });
+    await writeFile(join(root, 'reports/artifacts.json'), JSON.stringify(artifacts, null, 2));
   }
-  await writeFile(join(root, 'reports/artifacts.json'), JSON.stringify(artifacts, null, 2));
 }
 
 export function nativeEnvironment(root, bin, session = {}) {

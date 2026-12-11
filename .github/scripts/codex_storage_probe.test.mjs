@@ -1,11 +1,30 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { nativeEnvironment, storageCandidate } from './codex_storage_probe.mjs';
+import { extractExecutable, nativeEnvironment, storageCandidate } from './codex_storage_probe.mjs';
 
 const session = { DBUS_SESSION_BUS_ADDRESS: 'unix:path=/tmp/aisw-disposable-test' };
+
+test('extraction selects one member and cleans partial oversized or missing output', { skip: process.platform === 'win32' }, async () => {
+  const root = await mkdtemp(join(tmpdir(), 'aisw-extraction-test-'));
+  try {
+    const bytes = Buffer.alloc(1024 * 1024, 0x7f);
+    await writeFile(join(root, 'executable'), bytes);
+    await writeFile(join(root, 'unrelated'), 'do not extract');
+    const archive = join(root, 'archive.tar.gz');
+    execFileSync('/usr/bin/tar', ['-czf', archive, '-C', root, 'executable', 'unrelated']);
+    const output = join(root, 'output');
+    await extractExecutable(archive, output, 'executable');
+    assert.deepEqual(await readFile(output), bytes);
+    await rm(output);
+    await assert.rejects(extractExecutable(archive, output, 'executable', { maxBytes: 16 }), /allowed size/);
+    await assert.rejects(extractExecutable(archive, output, 'missing-member'), /extraction failed/);
+    assert(!(await readdir(root)).some(name => name === 'output' || name.endsWith('.part')));
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
 
 function fixture(store, { leak = false, wrongProfile = false } = {}) {
   const credentials = new Map();
