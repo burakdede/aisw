@@ -53,7 +53,8 @@ if ($Action -eq 'acquire') {
     Set-ProbeStage 'windows-lease'
     @{ nonce = $nonce; home = $profileHome; sid = $identity.Value; run = $env:GITHUB_RUN_ID;
        attempt = $env:GITHUB_RUN_ATTEMPT } | ConvertTo-Json -Compress | Set-Content -LiteralPath $leasePath -Encoding utf8
-    @{ home = $profileHome; isolation = 'disposable-hosted-os-profile-private-provider-directory' } | ConvertTo-Json -Compress
+    @{ home = $profileHome; isolation = 'disposable-hosted-os-profile-private-provider-directory';
+       engineMajor = $PSVersionTable.PSVersion.Major } | ConvertTo-Json -Compress
 } else {
     $lease = Get-Content -Raw -LiteralPath $leasePath | ConvertFrom-Json
     if ($lease.nonce -ne $nonce -or $lease.home -ne $profileHome -or $lease.sid -ne $identity.Value -or

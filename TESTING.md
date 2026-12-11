@@ -192,6 +192,8 @@ lease, runner/run identity and ownership marker. This deliberately uses the
 ephemeral VM's real profile; HOME/USERPROFILE alone cannot isolate a release
 binary. A separate preflight exercises acquisition/cleanup and rejection of
 pre-existing provider state before downloading packages or building Rust.
+It uses the recorded hosted PowerShell 7 executable, its bundled modules and
+private application-data caches, with profiles/telemetry/update checks off.
 The adapter's Windows execution must pass before claiming support.
 
 The opt-in `gemini_file_probe=true` input on `credential-store-canary.yml`
