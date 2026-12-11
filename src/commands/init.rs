@@ -72,6 +72,7 @@ pub(crate) fn run_inner(
     user_home: &Path,
     shell_env: Option<&str>,
     confirmed: bool,
+    no_shell_hook: bool,
 ) -> Result<()> {
     // Init imports credentials and may activate profiles, so it must not
     // interleave with another operation that changes managed state.
@@ -92,22 +93,26 @@ pub(crate) fn run_inner(
     let shell_name = normalized_shell_name(shell_env);
     output::print_section("Shell integration");
     output::print_kv("Shell", shell_name.as_deref().unwrap_or("unknown"));
-    match shell_name.as_deref() {
-        Some(s @ ("bash" | "zsh" | "fish" | "pwsh")) => {
-            install_shell_hook(user_home, s, confirmed)?;
-        }
-        Some(name) => {
-            output::print_warning(format!(
-                "Shell not recognized ({}). Install the hook manually: \
+    if no_shell_hook {
+        output::print_info("Skipping shell hook installation (--no-shell-hook).");
+    } else {
+        match shell_name.as_deref() {
+            Some(s @ ("bash" | "zsh" | "fish" | "pwsh")) => {
+                install_shell_hook(user_home, s, confirmed)?;
+            }
+            Some(name) => {
+                output::print_warning(format!(
+                    "Shell not recognized ({}). Install the hook manually: \
                  aisw shell-hook pwsh >> <your-profile.ps1>",
-                name
-            ));
-        }
-        None => {
-            output::print_warning(
-                "Could not detect shell. Install the hook manually: \
+                    name
+                ));
+            }
+            None => {
+                output::print_warning(
+                    "Could not detect shell. Install the hook manually: \
                  aisw shell-hook pwsh >> <your-profile.ps1>",
-            );
+                );
+            }
         }
     }
     output::print_blank_line();
@@ -1507,7 +1512,7 @@ mod tests {
     use super::*;
 
     fn run(aisw_home: &Path, user_home: &Path, shell: Option<&str>) -> Result<()> {
-        run_inner(aisw_home, user_home, shell, true)
+        run_inner(aisw_home, user_home, shell, true, false)
     }
 
     #[test]
@@ -1638,21 +1643,63 @@ mod tests {
 
     #[test]
     fn idempotent_does_not_duplicate_hook() {
-        let tmp = tempdir().unwrap();
-        let aisw_home = tmp.path().join("aisw");
-        let user_home = tmp.path().join("home");
-        fs::create_dir_all(&user_home).unwrap();
-        let rc = user_home.join(".zshrc");
+        for shell in ["bash", "zsh", "fish", "pwsh"] {
+            let tmp = tempdir().unwrap();
+            let aisw_home = tmp.path().join("aisw");
+            let user_home = tmp.path().join("home");
+            fs::create_dir_all(&user_home).unwrap();
+            let rc = rc_file(&user_home, shell).unwrap();
 
-        run(&aisw_home, &user_home, Some("/bin/zsh")).unwrap();
-        run(&aisw_home, &user_home, Some("/bin/zsh")).unwrap();
+            run(&aisw_home, &user_home, Some(shell)).unwrap();
+            run(&aisw_home, &user_home, Some(shell)).unwrap();
 
-        let contents = fs::read_to_string(&rc).unwrap();
-        assert_eq!(
-            contents.matches("shell-hook").count(),
-            1,
-            "hook should appear exactly once"
-        );
+            let contents = fs::read_to_string(&rc).unwrap();
+            assert_eq!(
+                contents.matches("shell-hook").count(),
+                1,
+                "hook should appear exactly once"
+            );
+            run_inner(&aisw_home, &user_home, Some(shell), true, true).unwrap();
+            assert_eq!(fs::read_to_string(&rc).unwrap(), contents);
+        }
+    }
+
+    #[test]
+    fn no_shell_hook_does_not_create_or_read_shell_files() {
+        for shell in [
+            Some("bash"),
+            Some("zsh"),
+            Some("fish"),
+            Some("pwsh"),
+            Some("nu"),
+            None,
+        ] {
+            for existing in [false, true] {
+                let tmp = tempdir().unwrap();
+                let aisw_home = tmp.path().join("aisw");
+                let user_home = tmp.path().join("home");
+                fs::create_dir_all(&user_home).unwrap();
+                let paths: Vec<_> = ["bash", "zsh", "fish", "pwsh"]
+                    .iter()
+                    .map(|shell| rc_file(&user_home, shell).unwrap())
+                    .collect();
+                if existing {
+                    for path in &paths {
+                        fs::create_dir_all(path.parent().unwrap()).unwrap();
+                        fs::write(path, b"# Existing config\n\xff").unwrap();
+                    }
+                }
+                run_inner(&aisw_home, &user_home, shell, true, true).unwrap();
+                assert!(aisw_home.join("config.json").exists());
+                for path in &paths {
+                    if existing {
+                        assert_eq!(fs::read(path).unwrap(), b"# Existing config\n\xff");
+                    } else {
+                        assert!(!path.exists(), "opt-out created {}", path.display());
+                    }
+                }
+            }
+        }
     }
 
     #[test]

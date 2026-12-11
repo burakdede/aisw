@@ -20,7 +20,7 @@ aisw [--no-color] [--non-interactive] [--quiet] <command> ...
 ## At a glance
 
 ```text
-aisw init [--yes] [--json --no-shell-hook [--detect-live]]
+aisw init [--yes] [--no-shell-hook] [--json [--detect-live]]
 aisw add <tool> <profile> [--api-key KEY|--api-key-stdin] [--from-env] [--from-live] [--label TEXT] [--credential-backend file|system-keyring] [--set-active] [--yes] [--json|--progress-json]
 aisw context create <name> [--claude <profile>] [--codex <profile>] [--gemini <profile>] [--antigravity <profile>] [--json]
 aisw context list [--search TEXT] [--json]
@@ -68,7 +68,7 @@ aisw init --json --no-shell-hook [--detect-live]
 Bootstrap command. Run once after install.
 
 - Creates `~/.aisw/` with `0700` permissions.
-- Offers shell hook installation for bash, zsh, or fish.
+- Offers shell hook installation for bash, zsh, fish, or PowerShell.
 - Detects currently logged-in accounts for each tool and offers to import them as named profiles.
 - Reports current live state per tool, including whether it matches any existing `aisw` profile.
 
@@ -81,6 +81,7 @@ Bootstrap command. Run once after install.
 
 Notes:
 - `init` is safe to re-run. If `~/.aisw/` already exists, it skips creation and proceeds to detection.
+- `init --yes --no-shell-hook` still initializes config and imports credentials, while preserving all shell files and any previously installed hook.
 - `init --json` is non-prompting by design. It creates `~/.aisw/config.json`, never edits shell rc files, and can report live credentials without importing them.
 - For Gemini, when both `~/.gemini/.env` and OAuth cache files are present, import uses the `.env` file first.
 - For Claude Code on macOS, `init` checks the Keychain before checking the credentials file.

@@ -12,6 +12,8 @@ The shell hook is optional. Without it, `aisw use` and `aisw context use` still 
 
 ## Install
 
+Run `aisw init` to install the hook for your detected shell, or use the manual instructions below. To initialize profiles without creating or changing shell files, run `aisw init --yes --no-shell-hook`. This preserves any existing hook; it does not uninstall it.
+
 ### Zsh
 
 Add to `~/.zshrc`:
