@@ -36,6 +36,8 @@ Failed replacement preserves the previous managed profile. If final file cleanup
 
 Provider storage references, checked 2026-12-11: [Claude credential management](https://code.claude.com/docs/en/authentication#credential-management), [Codex credential storage](https://learn.chatgpt.com/docs/auth#credential-storage), [Antigravity authentication](https://antigravity.google/docs/install/?tab=cli). These describe upstream stores, not AISW's migration transaction.
 
+Claude API-key activation exports `ANTHROPIC_API_KEY` through the shell hook or evaluated `--emit-env`, without copying managed keyring secrets into another credential file or settings. Export output contains the key and child processes inherit it; do not log or publish it. AISW tracks an export's SHA-256 digest so an OAuth switch clears only an unmodified AISW-owned value. External keys and higher-priority token/provider variables are preserved and diagnosed.
+
 ### File permissions
 
 All files written to `~/.aisw/profiles/` are created with `0600` permissions: readable and writable only by the owning user. This applies to API keys, OAuth tokens, and any captured tool state files.

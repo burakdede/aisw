@@ -60,11 +60,13 @@ OAuth account metadata (display name, organization) is stored in `~/.claude.json
 Claude Code also stores MCP OAuth tokens in the credentials payload. `aisw` preserves the full credential payload including `mcpOAuth` keys when writing to any backend.
 
 Supported Claude auth models in `aisw`:
-- Durable: API-key profiles.
+- Durable: API-key profiles through the shell hook or evaluated `--emit-env`, which supplies `ANTHROPIC_API_KEY`. Direct use alone cannot change the parent shell. This applies to file and managed-keyring profiles in both state modes.
 - Durable: file-backed OAuth where the live credential file follows `CLAUDE_CONFIG_DIR`.
 - Durable: OAuth installs whose keychain credential is scoped by `CLAUDE_CONFIG_DIR`.
 - Supported but not isolated: OAuth profiles backed by Claude's legacy shared live Keychain credential.
 - Caution: if Claude's keychain behavior cannot be determined, `aisw` warns that isolated switching may not be durable on that install.
+
+Claude does not consume AISW's saved `apiKey` field as file authentication. AISW keeps that managed format for existing profiles and exports the supported environment variable instead of creating another plaintext credential file. Exports contain secrets and reach child processes. API-to-OAuth switching clears an unmodified AISW-owned export; externally supplied keys and overriding auth/provider variables must be removed explicitly. Managed settings, API-key helpers and interactive key approval remain upstream controls.
 
 ### Codex CLI
 
