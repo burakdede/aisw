@@ -18,8 +18,10 @@ The colored marks identify the upstream products; the links point to their
 official product or project pages.
 
 `aisw status` reports whether the detected release matches the audited
-compatibility baseline. A non-verified release is a warning, not an automatic
-block; review [the versioned acceptance baseline](./acceptance-matrix.md)
+compatibility baseline. An unverified release gets a labeled advisory;
+successful credential operations still report their actual completion.
+Version drift alone does not establish incompatibility or block a command.
+Review [the versioned acceptance baseline](./acceptance-matrix.md)
 before relying on changed upstream auth/storage behavior.
 
 ## Binary detection

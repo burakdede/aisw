@@ -43,6 +43,17 @@ pub fn assess(tool: Tool, detected: Option<&str>) -> Status {
     }
 }
 
+pub fn advisory(tool: Tool, detected: Option<&str>) -> Option<String> {
+    (assess(tool, detected) != Status::Verified).then(|| {
+        format!(
+            "Advisory: compatibility not yet verified for {} ({}); last verified: {}.",
+            tool.display_name(),
+            detected.unwrap_or("version unavailable"),
+            baseline(tool)
+        )
+    })
+}
+
 fn parse_version(raw: &str) -> Option<Version> {
     for (start, ch) in raw.char_indices() {
         let version_start = if ch == 'v'
@@ -66,7 +77,7 @@ fn parse_version(raw: &str) -> Option<Version> {
             .unwrap_or(raw.len());
         let suffix = &raw[end..];
         if suffix.starts_with('-') || suffix.starts_with('+') {
-            continue;
+            return None;
         }
         if suffix
             .chars()
@@ -100,6 +111,24 @@ fn parse_version(raw: &str) -> Option<Version> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn advisories_distinguish_unverified_versions_from_outcomes() {
+        assert!(advisory(Tool::Claude, Some("claude 2.1.266")).is_none());
+        for version in [
+            None,
+            Some("development"),
+            Some("claude 1.0.0"),
+            Some("claude 99.0.0"),
+            Some("claude 2.1.266-beta.1"),
+        ] {
+            let message = advisory(Tool::Claude, version).unwrap();
+            assert!(message.starts_with("Advisory: compatibility not yet verified"));
+            assert!(message.contains("last verified: v2.1.266"));
+            assert!(!message.contains("completed"));
+            assert!(!message.contains("incompatible"));
+        }
+    }
 
     #[test]
     fn recognizes_each_audited_release() {
@@ -142,6 +171,10 @@ mod tests {
         );
         assert_eq!(
             assess(Tool::Codex, Some("codex-cli 0.153.4+build.1")),
+            Status::Unknown
+        );
+        assert_eq!(
+            assess(Tool::Codex, Some("codex-cli 0.153.4-beta.0.153.4")),
             Status::Unknown
         );
     }
