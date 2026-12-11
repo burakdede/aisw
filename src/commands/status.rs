@@ -439,7 +439,7 @@ fn auth_label(method: AuthMethod) -> &'static str {
 }
 
 /// Returns (credential_state, permissions_ok).
-/// permissions_ok: all regular files have 0600 permissions (unix only).
+/// permissions_ok: potential credential files have 0600 permissions (unix only).
 fn check_profile_storage(
     dir: &Path,
     tool: Tool,
@@ -450,34 +450,27 @@ fn check_profile_storage(
     if !dir.is_dir() {
         return (CredentialState::Missing, true);
     }
-    let Ok(files) = crate::auth::files::list_regular_files_recursive(dir) else {
-        return (CredentialState::Unknown, true);
+    let Ok(inventory) = crate::auth::files::profile_file_inventory(dir, tool, auth_method) else {
+        return (CredentialState::Unknown, false);
     };
     let mut perms_ok = true;
-    for file in &files {
+    for file in &inventory.permission_files {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            if let Ok(meta) = std::fs::metadata(&file.path) {
-                if meta.permissions().mode() & 0o777 != 0o600 {
-                    perms_ok = false;
-                }
+            let Ok(meta) = std::fs::metadata(&file.path) else {
+                return (CredentialState::Unknown, false);
+            };
+            if meta.permissions().mode() & 0o777 != 0o600 {
+                perms_ok = false;
             }
         }
     }
     let credential_state = match credential_backend {
         CredentialBackend::File => {
-            let primary = match (tool, auth_method) {
-                (Tool::Claude, _) => ".credentials.json",
-                (Tool::Codex, _) => "auth.json",
-                (Tool::Gemini, AuthMethod::ApiKey) => ".env",
-                (Tool::Gemini, AuthMethod::OAuth) => "oauth_creds.json",
-                (Tool::Antigravity, AuthMethod::OAuth) => "keyring-secret.json",
-                (Tool::Antigravity, AuthMethod::ApiKey) => "api-key.json",
-            };
-            if files.iter().any(|file| file.file_name == primary) {
+            if inventory.primary_present {
                 CredentialState::Present
-            } else if files.is_empty() {
+            } else if !inventory.has_files {
                 CredentialState::Missing
             } else {
                 CredentialState::Unknown
@@ -1065,6 +1058,220 @@ mod tests {
         let claude = statuses.iter().find(|s| s.tool == Tool::Claude).unwrap();
         assert!(claude.credentials_present);
         assert!(!claude.permissions_ok);
+    }
+
+    #[test]
+    fn codex_runtime_locks_do_not_change_credential_permissions() {
+        let tmp = tempdir().unwrap();
+        let ps = ProfileStore::new(tmp.path());
+        let cs = ConfigStore::new(tmp.path());
+        auth::codex::add_api_key(&ps, &cs, "work", "sk-synthetic-permissions", None).unwrap();
+        let dir = ps.profile_dir(Tool::Codex, "work");
+        for root in ["arg0", "arg0-macos", "arg0-linux", "arg0-windows"] {
+            let lock = dir.join("tmp").join(root).join("codex-arg0fixture/.lock");
+            fs::create_dir_all(lock.parent().unwrap()).unwrap();
+            fs::write(&lock, b"").unwrap();
+            fs::set_permissions(&lock, fs::Permissions::from_mode(0o644)).unwrap();
+        }
+        let (state, permissions) = check_profile_storage(
+            &dir,
+            Tool::Codex,
+            "work",
+            AuthMethod::ApiKey,
+            CredentialBackend::File,
+        );
+        assert_eq!(state, CredentialState::Present);
+        assert!(permissions);
+        let checks =
+            crate::commands::doctor::check_profile_permissions(tmp.path(), Tool::Codex, &cs, &ps);
+        assert_eq!(checks[0].status, crate::commands::doctor::CheckStatus::Pass);
+        fs::set_permissions(dir.join("auth.json"), fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(
+            !check_profile_storage(
+                &dir,
+                Tool::Codex,
+                "work",
+                AuthMethod::ApiKey,
+                CredentialBackend::File
+            )
+            .1
+        );
+        let checks =
+            crate::commands::doctor::check_profile_permissions(tmp.path(), Tool::Codex, &cs, &ps);
+        assert_eq!(checks[0].status, crate::commands::doctor::CheckStatus::Fail);
+    }
+
+    #[test]
+    fn secondary_and_unknown_files_remain_permission_checked() {
+        for (tool, method, primary) in [
+            (Tool::Claude, AuthMethod::ApiKey, ".credentials.json"),
+            (Tool::Codex, AuthMethod::ApiKey, "auth.json"),
+            (Tool::Gemini, AuthMethod::OAuth, "oauth_creds.json"),
+            (Tool::Gemini, AuthMethod::ApiKey, ".env"),
+            (Tool::Antigravity, AuthMethod::OAuth, "keyring-secret.json"),
+            (Tool::Antigravity, AuthMethod::ApiKey, "api-key.json"),
+        ] {
+            let tmp = tempdir().unwrap();
+            let ps = ProfileStore::new(tmp.path());
+            let cs = ConfigStore::new(tmp.path());
+            let name = "work";
+            let dir = ps.create(tool, name).unwrap();
+            ps.write_file(tool, name, primary, b"{}").unwrap();
+            cs.add_profile(
+                tool,
+                name,
+                crate::config::ProfileMeta {
+                    added_at: chrono::Utc::now(),
+                    auth_method: method,
+                    credential_backend: CredentialBackend::File,
+                    label: None,
+                },
+            )
+            .unwrap();
+            for secondary in [
+                "nested/auth.json",
+                "nested/oauth_creds.json",
+                "unknown-secret",
+                ".lock",
+                "tmp/arg0/unrelated/.lock",
+            ] {
+                let path = dir.join(secondary);
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(&path, b"synthetic-secondary").unwrap();
+                fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+                assert!(
+                    !check_profile_storage(&dir, tool, name, method, CredentialBackend::File).1
+                );
+                let checks =
+                    crate::commands::doctor::check_profile_permissions(tmp.path(), tool, &cs, &ps);
+                assert_eq!(
+                    checks
+                        .iter()
+                        .find(|check| check.name == format!("permissions/{tool}/{name}"))
+                        .unwrap()
+                        .status,
+                    crate::commands::doctor::CheckStatus::Fail
+                );
+                fs::remove_file(path).unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn runtime_only_and_linked_primary_are_not_recognized_credentials() {
+        let tmp = tempdir().unwrap();
+        let ps = ProfileStore::new(tmp.path());
+        let cs = ConfigStore::new(tmp.path());
+        let dir = ps.create(Tool::Codex, "work").unwrap();
+        cs.add_profile(
+            Tool::Codex,
+            "work",
+            crate::config::ProfileMeta {
+                added_at: chrono::Utc::now(),
+                auth_method: AuthMethod::ApiKey,
+                credential_backend: CredentialBackend::File,
+                label: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            check_profile_storage(
+                &dir,
+                Tool::Codex,
+                "work",
+                AuthMethod::ApiKey,
+                CredentialBackend::File
+            )
+            .0,
+            CredentialState::Missing
+        );
+        let lock = dir.join("tmp/arg0/codex-arg0fixture/.lock");
+        fs::create_dir_all(lock.parent().unwrap()).unwrap();
+        fs::write(&lock, b"").unwrap();
+        fs::set_permissions(&lock, fs::Permissions::from_mode(0o644)).unwrap();
+        let outside = tmp.path().join("outside-secret");
+        fs::write(&outside, b"keep me").unwrap();
+        std::os::unix::fs::symlink(&outside, dir.join("auth.json")).unwrap();
+        assert_eq!(
+            check_profile_storage(
+                &dir,
+                Tool::Codex,
+                "work",
+                AuthMethod::ApiKey,
+                CredentialBackend::File
+            )
+            .0,
+            CredentialState::Unknown
+        );
+        let checks =
+            crate::commands::doctor::check_profile_permissions(tmp.path(), Tool::Codex, &cs, &ps);
+        assert_eq!(checks[0].status, crate::commands::doctor::CheckStatus::Warn);
+        assert_eq!(fs::read(outside).unwrap(), b"keep me");
+    }
+
+    #[test]
+    fn keyring_health_and_residual_file_permissions_are_independent() {
+        let tmp = tempdir().unwrap();
+        let _keyring = EnvVarGuard::set(
+            "AISW_KEYRING_TEST_DIR",
+            tmp.path().join("keyring").to_str().unwrap(),
+        );
+        let ps = ProfileStore::new(tmp.path());
+        let cs = ConfigStore::new(tmp.path());
+        for tool in [Tool::Claude, Tool::Codex, Tool::Antigravity] {
+            let dir = ps.create(tool, "work").unwrap();
+            cs.add_profile(
+                tool,
+                "work",
+                crate::config::ProfileMeta {
+                    added_at: chrono::Utc::now(),
+                    auth_method: AuthMethod::ApiKey,
+                    credential_backend: CredentialBackend::SystemKeyring,
+                    label: None,
+                },
+            )
+            .unwrap();
+            auth::secure_store::write_profile_secret(tool, "work", b"synthetic-managed-secret")
+                .unwrap();
+            assert_eq!(
+                check_profile_storage(
+                    &dir,
+                    tool,
+                    "work",
+                    AuthMethod::ApiKey,
+                    CredentialBackend::SystemKeyring
+                ),
+                (CredentialState::Present, true)
+            );
+            let leftover = dir.join("obsolete-secret.json");
+            fs::write(&leftover, b"synthetic-leftover").unwrap();
+            fs::set_permissions(&leftover, fs::Permissions::from_mode(0o644)).unwrap();
+            assert_eq!(
+                check_profile_storage(
+                    &dir,
+                    tool,
+                    "work",
+                    AuthMethod::ApiKey,
+                    CredentialBackend::SystemKeyring
+                ),
+                (CredentialState::Present, false)
+            );
+            let checks =
+                crate::commands::doctor::check_profile_permissions(tmp.path(), tool, &cs, &ps);
+            assert_eq!(checks[0].status, crate::commands::doctor::CheckStatus::Fail);
+            auth::secure_store::delete_profile_secret(tool, "work").unwrap();
+            assert_eq!(
+                check_profile_storage(
+                    &dir,
+                    tool,
+                    "work",
+                    AuthMethod::ApiKey,
+                    CredentialBackend::SystemKeyring
+                )
+                .0,
+                CredentialState::Missing
+            );
+        }
     }
 
     #[test]

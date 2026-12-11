@@ -12,6 +12,58 @@ const VALID_CODEX_KEY: &str = "sk-codex-test-key-12345";
 const VALID_GEMINI_KEY: &str = "AIzatest1234567890ABCDEF";
 const ANTIGRAVITY_SECRET: &str = r#"{"email":"work@example.com","token":"work-live"}"#;
 
+#[test]
+fn codex_runtime_lock_permissions_agree_across_diagnostics() {
+    let env = TestEnv::new();
+    add_and_activate_codex(&env, "work");
+    let profile = env.aisw_home.join("profiles/codex/work");
+    let lock = profile.join("tmp/arg0-macos/codex-arg0fixture/.lock");
+    std::fs::create_dir_all(lock.parent().unwrap()).unwrap();
+    std::fs::write(&lock, b"").unwrap();
+    std::fs::set_permissions(&lock, std::fs::Permissions::from_mode(0o644)).unwrap();
+    for exposed in [false, true] {
+        std::fs::set_permissions(
+            profile.join("auth.json"),
+            std::fs::Permissions::from_mode(if exposed { 0o644 } else { 0o600 }),
+        )
+        .unwrap();
+        let output = env.output(&["status", "--tool", "codex", "--json"]);
+        assert!(output.status.success());
+        let status: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(
+            status
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["tool"] == "codex")
+                .unwrap()["permissions_ok"],
+            !exposed
+        );
+        let output = env.output(&["doctor", "--json"]);
+        let doctor: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        let check = doctor["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|check| check["name"] == "permissions/codex/work")
+            .unwrap();
+        assert_eq!(check["status"], if exposed { "fail" } else { "pass" });
+        let output = env.output(&["verify", "--json"]);
+        let verify: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        let tool = verify["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["tool"] == "codex")
+            .unwrap();
+        assert_eq!(tool["status"], if exposed { "fail" } else { "pass" });
+    }
+    assert_eq!(
+        std::fs::metadata(lock).unwrap().permissions().mode() & 0o777,
+        0o644
+    );
+}
+
 fn add_and_activate_claude(env: &TestEnv, name: &str) {
     env.add_fake_tool("claude", "claude 2.3.0");
     env.cmd()

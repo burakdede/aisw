@@ -40,6 +40,19 @@ All files written to `~/.aisw/profiles/` are created with `0600` permissions: re
 
 `aisw status` reports a warning if any credential file under `~/.aisw/` has permissions broader than `0600`.
 
+Status, doctor and verify share the profile file classification below. On Unix, potential credential files must be `0600`. Unknown and nested files remain checked conservatively, including secondary secrets. Windows does not provide a POSIX mode check; doctor reports that limitation.
+
+| Tool/auth | Required root file for a file-backed profile |
+|---|---|
+| Claude | `.credentials.json` |
+| Codex | `auth.json` |
+| Gemini API key / OAuth | `.env` / `oauth_creds.json` |
+| Antigravity API key / OAuth | `api-key.json` / `keyring-secret.json` |
+
+Only Codex's known helper locks are excluded from credential mode checks: `tmp/arg0/codex-arg0*/.lock` and the corresponding `arg0-macos`, `arg0-linux`, and `arg0-windows` roots. Actual upstream releases create these runtime locks as `0644`; AISW neither changes nor deletes them. A `.lock` elsewhere remains checked. This exception does not exclude other files in those directories.
+
+A missing primary file cannot be made healthy by a runtime lock or an unknown private file. Unknown layouts remain diagnosed, directory/stat failures fail closed, and symlinks are not followed or counted as credential files. Profile path validation still rejects linked directory components. Native managed-secret health is checked separately; any regular files left in a keyring-backed profile still receive the same permission checks.
+
 Directories under `~/.aisw/` are created with `0700`.
 
 ### OS keyring integration
