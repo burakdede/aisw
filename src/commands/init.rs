@@ -756,10 +756,10 @@ fn detect_live_codex(
             let storage = auth::codex::live_auth_storage(user_home)?
                 .unwrap_or(auth::codex::LiveAuthStorage::Auto);
             Some(match storage {
-                auth::codex::LiveAuthStorage::Keyring => format!("Codex local state exists, but aisw could not find importable auth in {} or the system keyring.", auth::codex::live_auth_path(user_home).display()),
+                auth::codex::LiveAuthStorage::Keyring => format!("Codex local state exists, but aisw could not find importable auth in {}. This install uses keyring-backed auth; aisw imports auth.json only. Use interactive aisw add codex <name>, or configure file storage and sign in again before importing.", auth::codex::live_auth_path(user_home).display()),
                 auth::codex::LiveAuthStorage::Auto => format!("Codex local state exists, but aisw could not find importable auth in {}. Codex may be using the system keyring instead of a file backend.", auth::codex::live_auth_path(user_home).display()),
                 auth::codex::LiveAuthStorage::File => format!("Codex local state exists, but aisw could not find importable auth in {} even though the configured backend is file.", auth::codex::live_auth_path(user_home).display()),
-                auth::codex::LiveAuthStorage::Ephemeral => "Codex is configured for ephemeral credentials, which are process-local and cannot be imported by aisw. Use a durable file or keyring auth mode before running init.".to_owned(),
+                auth::codex::LiveAuthStorage::Ephemeral => "Codex is configured for ephemeral credentials, which are process-local and cannot be imported by aisw. Use interactive aisw add codex <name>, or sign in again with file storage before running init.".to_owned(),
                 auth::codex::LiveAuthStorage::Unknown => format!("Codex local state exists, but aisw could not find importable auth in {}. The configured auth backend is not recognized.", auth::codex::live_auth_path(user_home).display()),
             })
         } else {
@@ -783,19 +783,18 @@ fn detect_live_codex(
 
     let source_description = format!("found {}", snapshot.source_path.display());
     let source_bytes = snapshot.bytes;
-    let auth_method = if extract_json_string_field(&source_bytes, "token").is_some() {
+    let api_key = auth::codex::api_key_from_auth_bytes(&source_bytes)?;
+    let auth_method = if api_key.is_some() {
         "api_key"
     } else {
         "oauth"
     };
-    let existing_profile = if auth_method == "api_key" {
-        let secret = extract_json_string_field(&source_bytes, "token")
-            .context("Codex auth.json is missing token field for API-key detection")?;
+    let existing_profile = if let Some(secret) = api_key.as_deref() {
         auth::identity::existing_api_key_profile_for_secret(
             &profile_store,
             &config_store,
             Tool::Codex,
-            &secret,
+            secret,
         )?
     } else {
         auth::identity::existing_oauth_profile_for_json_bytes(
@@ -1231,11 +1230,11 @@ fn import_codex(
             output::print_kv("Credentials", "not found in auth.json");
             match storage {
                 auth::codex::LiveAuthStorage::Keyring => output::print_info(format!(
-                    "Codex local state exists, but aisw could not find importable auth in {} or the system keyring. This install appears to use keyring-backed auth, but aisw could not locate a readable credential there.",
+                    "Codex local state exists, but aisw could not find importable auth in {}. This install uses keyring-backed auth; aisw imports auth.json only. Use interactive aisw add codex <name>, or configure file storage and sign in again before importing.",
                     auth::codex::live_auth_path(user_home).display()
                 )),
                 auth::codex::LiveAuthStorage::Auto => output::print_info(format!(
-                    "Codex local state exists, but aisw could not find importable auth in {}. Codex defaults to its auto auth-storage mode here, which may be using the system keyring instead of a file backend.",
+                    "Codex local state exists, but aisw could not find importable auth in {}. Codex may be using the system keyring instead of a file backend.",
                     auth::codex::live_auth_path(user_home).display()
                 )),
                 auth::codex::LiveAuthStorage::File => output::print_info(format!(
@@ -1243,7 +1242,7 @@ fn import_codex(
                     auth::codex::live_auth_path(user_home).display()
                 )),
                 auth::codex::LiveAuthStorage::Ephemeral => output::print_info(
-                    "Codex is configured for ephemeral credentials, which are process-local and cannot be imported by aisw. Use a durable file or keyring auth mode before running init.",
+                    "Codex is configured for ephemeral credentials, which are process-local and cannot be imported by aisw. Use interactive aisw add codex <name>, or sign in again with file storage before running init.",
                 ),
                 auth::codex::LiveAuthStorage::Unknown => output::print_info(format!(
                     "Codex local state exists, but aisw could not find importable auth in {}. The configured auth backend is not recognized.",
@@ -1265,27 +1264,24 @@ fn import_codex(
     let src_path = snapshot.source_path;
     let (src_desc, source_bytes) = (format!("found {}", src_path.display()), snapshot.bytes);
 
-    // Determine auth method from the credential content: a `token` field indicates an
-    // API key; anything with an OAuth identity (email / subject) is an OAuth credential.
-    let is_api_key = extract_json_string_field(&source_bytes, "token").is_some();
+    let api_key = auth::codex::api_key_from_auth_bytes(&source_bytes)?;
+    let is_api_key = api_key.is_some();
 
-    if is_api_key {
-        if let Some(secret) = extract_json_string_field(&source_bytes, "token") {
-            if let Some(existing_name) = auth::identity::existing_api_key_profile_for_secret(
-                &profile_store,
-                &config_store,
+    if let Some(secret) = api_key.as_deref() {
+        if let Some(existing_name) = auth::identity::existing_api_key_profile_for_secret(
+            &profile_store,
+            &config_store,
+            Tool::Codex,
+            secret,
+        )? {
+            output::print_kv("Credentials", &src_desc);
+            print_already_managed_live_match(
                 Tool::Codex,
-                &secret,
-            )? {
-                output::print_kv("Credentials", &src_desc);
-                print_already_managed_live_match(
-                    Tool::Codex,
-                    &config_store,
-                    "api_key",
-                    &existing_name,
-                )?;
-                return Ok(());
-            }
+                &config_store,
+                "api_key",
+                &existing_name,
+            )?;
+            return Ok(());
         }
     } else if let Some(existing_name) = auth::identity::existing_oauth_profile_for_json_bytes(
         &profile_store,

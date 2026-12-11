@@ -19,8 +19,7 @@ const CONFIG_FILE: &str = "config.toml";
 const IMPORTED_BOOTSTRAP_MARKER_FILE: &str = ".aisw-chatgpt-bootstrap-from-live";
 
 // Codex reads credentials from a file rather than the OS keyring when this is set.
-// aisw always enforces file-backed auth: Codex's keyring account key is a SHA-256
-// hash of the canonical CODEX_HOME path, which aisw cannot reconstruct portably.
+// Managed AISW keyring storage is separate from this upstream file-store contract.
 const CONFIG_TOML_CONTENTS: &str = "cli_auth_credentials_store = \"file\"\n";
 
 const OAUTH_TIMEOUT: Duration = Duration::from_secs(120);
@@ -141,10 +140,8 @@ pub fn live_credentials_snapshot_for_import(
         return Ok(None);
     };
 
-    // Codex defaults to file-backed auth (CODEX_HOME/auth.json). Even when
-    // keyring mode is configured, aisw cannot safely read or write those entries
-    // because Codex's keyring account key is a SHA-256 hash of the canonical
-    // CODEX_HOME path — not a username or email that aisw can reconstruct.
+    // Native keyring entries need their own audited adapter. A storage-setting
+    // change alone does not export an existing login into this file snapshot.
     let auth_path = live_auth_path(user_home);
     if !auth_path.exists() {
         return Ok(None);
@@ -249,7 +246,7 @@ pub fn add_api_key_with_backend(
         name,
     )?;
 
-    let auth_json = serde_json::to_string(&serde_json::json!({ "token": key }))
+    let auth_json = serde_json::to_string(&serde_json::json!({ "OPENAI_API_KEY": key }))
         .context("could not serialize API key credentials")?;
     files::cleanup_profile_on_error(
         persist_managed_credentials(profile_store, name, backend, auth_json.as_bytes()),
@@ -604,7 +601,7 @@ fn run_oauth_flow(
     }
 }
 
-/// Read the stored API token from a profile's auth file.
+/// Read an API key from current Codex or legacy AISW profile credentials.
 pub fn read_api_key(profile_store: &ProfileStore, name: &str) -> Result<String> {
     read_api_key_with_backend(profile_store, name, CredentialBackend::File)
 }
@@ -615,27 +612,56 @@ pub fn read_api_key_with_backend(
     backend: CredentialBackend,
 ) -> Result<String> {
     let bytes = read_stored_credentials(profile_store, name, backend)?;
-    let json: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| {
-        anyhow::anyhow!(
-            "could not parse auth file for profile '{}'.\n  \
-             The profile may be corrupted. Run 'aisw remove codex {}' \
-             then 'aisw add codex {}' to reconfigure.\n  \
-             ({})",
-            name,
-            name,
-            name,
-            e
-        )
-    })?;
-    json["token"].as_str().map(|s| s.to_owned()).ok_or_else(|| {
-        anyhow::anyhow!(
-            "auth file for profile '{}' is missing the 'token' field.\n  \
-                 Run 'aisw remove codex {}' then 'aisw add codex {}' to reconfigure.",
-            name,
-            name,
+    api_key_from_auth_bytes(&bytes)?.with_context(|| {
+        format!(
+            "auth file for profile '{}' does not contain an API key",
             name
         )
     })
+}
+
+pub(crate) fn api_key_from_auth_bytes(bytes: &[u8]) -> Result<Option<String>> {
+    let value: serde_json::Value =
+        serde_json::from_slice(bytes).context("Codex credentials are not valid JSON")?;
+    fn field<'a>(value: &'a serde_json::Value, name: &str) -> Result<Option<&'a str>> {
+        match value.get(name) {
+            None | Some(serde_json::Value::Null) => Ok(None),
+            Some(serde_json::Value::String(key)) => Ok(Some(key)),
+            Some(_) => bail!("Codex credential field '{}' must be a string", name),
+        }
+    }
+    let current = field(&value, "OPENAI_API_KEY")?;
+    // AISW originally wrote this private field into its API-key profiles.
+    let legacy = field(&value, "token")?;
+    if matches!((current, legacy), (Some(a), Some(b)) if a != b) {
+        bail!("Codex credentials contain conflicting API-key fields");
+    }
+    if let Some(key) = current.or(legacy) {
+        validate_api_key(key)?;
+        return Ok(Some(key.to_owned()));
+    }
+    Ok(None)
+}
+
+fn canonical_api_key_auth(bytes: &[u8]) -> Result<Vec<u8>> {
+    let key =
+        api_key_from_auth_bytes(bytes)?.context("Codex credentials do not contain an API key")?;
+    let mut value: serde_json::Value = serde_json::from_slice(bytes)?;
+    let fields = value
+        .as_object_mut()
+        .context("Codex credentials must be a JSON object")?;
+    fields.remove("token");
+    fields.insert("OPENAI_API_KEY".to_owned(), key.into());
+    serde_json::to_vec(&value).context("could not serialize Codex API-key credentials")
+}
+
+pub(crate) fn prepare_file_api_key_profile(profile_store: &ProfileStore, name: &str) -> Result<()> {
+    let stored = profile_store.read_file(Tool::Codex, name, AUTH_FILE)?;
+    let canonical = canonical_api_key_auth(&stored)?;
+    if stored != canonical {
+        profile_store.write_file(Tool::Codex, name, AUTH_FILE, &canonical)?;
+    }
+    Ok(())
 }
 
 fn read_stored_credentials(
@@ -662,11 +688,27 @@ pub fn apply_live_credentials(
     backend: CredentialBackend,
     user_home: &Path,
 ) -> Result<()> {
+    apply_auth_bytes(
+        read_stored_credentials(profile_store, name, backend)?,
+        user_home,
+    )
+}
+
+pub(crate) fn apply_api_key_live_credentials(
+    profile_store: &ProfileStore,
+    name: &str,
+    backend: CredentialBackend,
+    user_home: &Path,
+) -> Result<()> {
+    let stored = read_stored_credentials(profile_store, name, backend)?;
+    apply_auth_bytes(canonical_api_key_auth(&stored)?, user_home)
+}
+
+fn apply_auth_bytes(auth_bytes: Vec<u8>, user_home: &Path) -> Result<()> {
     let live_dir = live_dir(user_home);
     std::fs::create_dir_all(&live_dir)
         .with_context(|| format!("could not create {}", live_dir.display()))?;
 
-    let auth_bytes = read_stored_credentials(profile_store, name, backend)?;
     let auth_dest = live_auth_path(user_home);
     let config_dest = live_config_path(user_home);
     let config_bytes = desired_live_file_store_config(user_home)?.into_bytes();
@@ -702,6 +744,24 @@ pub fn live_files_match(
     backend: CredentialBackend,
     user_home: &Path,
 ) -> Result<bool> {
+    if !live_config_path(user_home).exists() || !live_auth_path(user_home).exists() {
+        return Ok(false);
+    }
+    let stored = read_stored_credentials(profile_store, name, backend)?;
+    live_files_match_bytes(&stored, user_home)
+}
+
+pub(crate) fn api_key_live_files_match(
+    profile_store: &ProfileStore,
+    name: &str,
+    backend: CredentialBackend,
+    user_home: &Path,
+) -> Result<bool> {
+    let stored = read_stored_credentials(profile_store, name, backend)?;
+    live_files_match_bytes(&canonical_api_key_auth(&stored)?, user_home)
+}
+
+fn live_files_match_bytes(stored: &[u8], user_home: &Path) -> Result<bool> {
     let config_dest = live_config_path(user_home);
     if !config_dest.exists() {
         return Ok(false);
@@ -712,11 +772,10 @@ pub fn live_files_match(
     if !live_auth.exists() {
         return Ok(false);
     }
-    let stored = read_stored_credentials(profile_store, name, backend)?;
     let live = std::fs::read(&live_auth)
         .with_context(|| format!("could not read {}", live_auth.display()))?;
 
-    if !files::json_equal(&stored, &live)? {
+    if !files::json_equal(stored, &live)? {
         return Ok(false);
     }
     Ok(config_uses_file_store(&config))
@@ -1095,6 +1154,110 @@ mod tests {
         add_api_key(&ps, &cs, "main", valid_key(), None).unwrap();
 
         assert_eq!(read_api_key(&ps, "main").unwrap(), valid_key());
+    }
+
+    #[test]
+    fn api_key_file_uses_the_upstream_field() {
+        let dir = tempdir().unwrap();
+        let (ps, cs) = stores(dir.path());
+        add_api_key(&ps, &cs, "main", valid_key(), None).unwrap();
+        let bytes = ps.read_file(Tool::Codex, "main", AUTH_FILE).unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(json["OPENAI_API_KEY"], valid_key());
+        assert!(json.get("token").is_none());
+    }
+
+    #[test]
+    fn api_key_reader_accepts_current_and_legacy_profiles() {
+        let dir = tempdir().unwrap();
+        let (ps, _) = stores(dir.path());
+        ps.create(Tool::Codex, "main").unwrap();
+        for field in ["OPENAI_API_KEY", "token"] {
+            let bytes = serde_json::to_vec(&serde_json::json!({field: valid_key()})).unwrap();
+            ps.write_file(Tool::Codex, "main", AUTH_FILE, &bytes)
+                .unwrap();
+            assert_eq!(read_api_key(&ps, "main").unwrap(), valid_key());
+        }
+    }
+
+    #[test]
+    fn api_key_fields_reject_invalid_or_conflicting_values_without_disclosing_them() {
+        for bytes in [
+            br#"{"OPENAI_API_KEY":7}"#.as_slice(),
+            br#"{"OPENAI_API_KEY":""}"#.as_slice(),
+            br#"{"OPENAI_API_KEY":"secret-one","token":"secret-two"}"#.as_slice(),
+        ] {
+            let error = api_key_from_auth_bytes(bytes).unwrap_err();
+            let message = format!("{error:#}");
+            assert!(!message.contains("secret-one"));
+            assert!(!message.contains("secret-two"));
+        }
+        assert_eq!(
+            api_key_from_auth_bytes(
+                br#"{"OPENAI_API_KEY":null,"tokens":{"refresh_token":"oauth"}}"#
+            )
+            .unwrap(),
+            None
+        );
+        assert_eq!(
+            api_key_from_auth_bytes(br#"{"OPENAI_API_KEY":"same","token":"same"}"#)
+                .unwrap()
+                .as_deref(),
+            Some("same")
+        );
+    }
+
+    #[test]
+    fn legacy_api_key_activation_normalizes_live_auth_and_preserves_metadata() {
+        let dir = tempdir().unwrap();
+        let (ps, _) = stores(dir.path());
+        ps.create(Tool::Codex, "work").unwrap();
+        let original = br#"{"token":"sk-legacy-fixture","account":{"label":"preserve"}}"#;
+        ps.write_file(Tool::Codex, "work", AUTH_FILE, original)
+            .unwrap();
+        write_file_store_config(&ps, "work").unwrap();
+        let user_home = dir.path().join("user");
+        std::fs::create_dir_all(user_home.join(".codex")).unwrap();
+        std::fs::write(user_home.join(".codex/config.toml"), CONFIG_TOML_CONTENTS).unwrap();
+        std::fs::write(user_home.join(".codex/auth.json"), original).unwrap();
+        assert!(
+            !api_key_live_files_match(&ps, "work", CredentialBackend::File, &user_home).unwrap()
+        );
+        apply_api_key_live_credentials(&ps, "work", CredentialBackend::File, &user_home).unwrap();
+        assert!(
+            api_key_live_files_match(&ps, "work", CredentialBackend::File, &user_home).unwrap()
+        );
+        assert_eq!(
+            ps.read_file(Tool::Codex, "work", AUTH_FILE).unwrap(),
+            original
+        );
+        prepare_file_api_key_profile(&ps, "work").unwrap();
+        let stored: serde_json::Value =
+            serde_json::from_slice(&ps.read_file(Tool::Codex, "work", AUTH_FILE).unwrap()).unwrap();
+        assert_eq!(stored["OPENAI_API_KEY"], "sk-legacy-fixture");
+        assert!(stored.get("token").is_none());
+        assert_eq!(stored["account"]["label"], "preserve");
+    }
+
+    #[test]
+    fn oauth_activation_preserves_upstream_token_bytes() {
+        let dir = tempdir().unwrap();
+        let (ps, _) = stores(dir.path());
+        ps.create(Tool::Codex, "work").unwrap();
+        let original =
+            b"{ \"OPENAI_API_KEY\": null, \"tokens\": {\"refresh_token\": \"oauth-fixture\"} }\n";
+        ps.write_file(Tool::Codex, "work", AUTH_FILE, original)
+            .unwrap();
+        let user_home = dir.path().join("user");
+        apply_live_credentials(&ps, "work", CredentialBackend::File, &user_home).unwrap();
+        assert_eq!(
+            std::fs::read(user_home.join(".codex/auth.json")).unwrap(),
+            original
+        );
+        assert_eq!(
+            ps.read_file(Tool::Codex, "work", AUTH_FILE).unwrap(),
+            original
+        );
     }
 
     #[test]

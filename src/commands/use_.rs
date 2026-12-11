@@ -8,7 +8,7 @@ use crate::auth;
 use crate::backup::BackupManager;
 use crate::cli::UseArgs;
 use crate::commands::context::{restore_live_state_for_context, snapshot_live_state_for_context};
-use crate::config::{AuthMethod, ConfigStore, ProfileMeta};
+use crate::config::{AuthMethod, ConfigStore, CredentialBackend, ProfileMeta};
 use crate::error::AiswError;
 use crate::machine;
 use crate::output;
@@ -508,6 +508,12 @@ pub(crate) fn apply_resolved_profile_switch(
                 }
             }
             AuthMethod::ApiKey => {
+                if resolved.profile_meta.credential_backend == CredentialBackend::File {
+                    auth::codex::prepare_file_api_key_profile(
+                        &profile_store,
+                        &resolved.profile_name,
+                    )?;
+                }
                 if emit_env {
                     match resolved.state_mode {
                         StateMode::Isolated => auth::codex::emit_shell_env(
@@ -520,7 +526,7 @@ pub(crate) fn apply_resolved_profile_switch(
                         }
                     }
                 } else {
-                    auth::codex::apply_live_credentials(
+                    auth::codex::apply_api_key_live_credentials(
                         &profile_store,
                         &resolved.profile_name,
                         resolved.profile_meta.credential_backend,
@@ -612,6 +618,12 @@ fn prepare_profile_switch(
                 "Warning: could not sync active profile before switching: {e:#}"
             ));
         }
+    }
+    if resolved.tool == Tool::Codex
+        && resolved.profile_meta.auth_method == AuthMethod::ApiKey
+        && resolved.profile_meta.credential_backend == CredentialBackend::File
+    {
+        auth::codex::prepare_file_api_key_profile(&profile_store, &resolved.profile_name)?;
     }
     Ok(profile_store)
 }

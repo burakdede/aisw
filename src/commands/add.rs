@@ -664,7 +664,8 @@ fn from_live_codex(args: AddArgs, home: &Path, user_home: &Path) -> Result<()> {
             )
         })?;
 
-    let codex_classification = if json_string_field(&snapshot.bytes, "token").is_some() {
+    let api_key = auth::codex::api_key_from_auth_bytes(&snapshot.bytes)?;
+    let codex_classification = if api_key.is_some() {
         auth::codex::CodexAuthClassification::ApiKey
     } else {
         auth::codex::classify_profile_bytes_for_import(&snapshot.bytes)
@@ -676,12 +677,12 @@ fn from_live_codex(args: AddArgs, home: &Path, user_home: &Path) -> Result<()> {
     };
 
     if codex_classification == auth::codex::CodexAuthClassification::ApiKey {
-        if let Some(secret) = json_string_field(&snapshot.bytes, "token") {
+        if let Some(secret) = api_key.as_deref() {
             if let Some(existing) = identity::existing_api_key_profile_for_secret(
                 &profile_store,
                 &config_store,
                 Tool::Codex,
-                &secret,
+                secret,
             )? {
                 if existing != args.profile_name {
                     bail!(
@@ -859,9 +860,21 @@ fn from_live_codex(args: AddArgs, home: &Path, user_home: &Path) -> Result<()> {
         return Err(e);
     }
 
-    if let Err(e) =
-        auth::codex::apply_live_credentials(&profile_store, &args.profile_name, backend, user_home)
-    {
+    let apply_result = match auth_method {
+        AuthMethod::ApiKey => auth::codex::apply_api_key_live_credentials(
+            &profile_store,
+            &args.profile_name,
+            backend,
+            user_home,
+        ),
+        AuthMethod::OAuth => auth::codex::apply_live_credentials(
+            &profile_store,
+            &args.profile_name,
+            backend,
+            user_home,
+        ),
+    };
+    if let Err(e) = apply_result {
         if let Some(snapshot) = overwrite_snapshot.as_ref() {
             snapshot.restore(
                 &profile_store,
@@ -1577,11 +1590,6 @@ fn map_cli_backend(backend: AddCredentialBackend) -> CredentialBackend {
         AddCredentialBackend::File => CredentialBackend::File,
         AddCredentialBackend::SystemKeyring => CredentialBackend::SystemKeyring,
     }
-}
-
-fn json_string_field(bytes: &[u8], field: &str) -> Option<String> {
-    let value: serde_json::Value = serde_json::from_slice(bytes).ok()?;
-    value.get(field)?.as_str().map(ToOwned::to_owned)
 }
 
 fn gemini_api_key_from_env(bytes: &[u8]) -> Option<String> {
