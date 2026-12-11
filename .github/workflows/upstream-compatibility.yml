@@ -1,0 +1,239 @@
+name: Upstream Compatibility
+
+on:
+  schedule:
+    - cron: '20 5 * * *'
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Focus a diagnostic run on one target (complete evidence requires all)
+        type: choice
+        default: all
+        options: [all, ubuntu-latest, ubuntu-24.04-arm, macos-15-intel, macos-latest, windows-latest]
+      ref:
+        description: Exact AISW ref to validate (defaults to this workflow ref)
+        type: string
+      incompatible_fixture:
+        description: Deliberately corrupt the first Gemini selection
+        type: boolean
+        default: false
+      report_drift:
+        description: Open or update compatibility drift issues
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      runner:
+        type: string
+        default: all
+      ref:
+        required: true
+        type: string
+      incompatible_fixture:
+        type: boolean
+        default: false
+      report_drift:
+        type: boolean
+        default: false
+    outputs:
+      report_artifact:
+        value: upstream-compatibility-report
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upstream-compatibility-${{ github.ref }}-${{ inputs.ref }}-${{ inputs.runner || 'all' }}-${{ inputs.incompatible_fixture || false }}
+  cancel-in-progress: false
+
+jobs:
+  freeze:
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.commit.outputs.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - id: commit
+        name: Record exact candidate
+        shell: bash
+        run: printf 'sha=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Test release resolution and probe boundaries
+        run: node --test .github/scripts/*.test.mjs
+      - name: Freeze baseline and latest artifacts for every target
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/upstream_plan.mjs upstream-plan.json "${{ steps.commit.outputs.sha }}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: upstream-frozen-plan
+          path: upstream-plan.json
+          retention-days: 90
+          if-no-files-found: error
+
+  probe:
+    needs: freeze
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.runner == 'windows-latest' && '["windows-latest"]' || inputs.runner == 'ubuntu-latest' && '["ubuntu-latest"]' || inputs.runner == 'ubuntu-24.04-arm' && '["ubuntu-24.04-arm"]' || inputs.runner == 'macos-15-intel' && '["macos-15-intel"]' || inputs.runner == 'macos-latest' && '["macos-latest"]' || '["ubuntu-latest","ubuntu-24.04-arm","macos-15-intel","macos-latest","windows-latest"]') }}
+    env:
+      AISW_DISPOSABLE_STORE_PROBE: '1'
+      AISW_INCOMPATIBLE_FIXTURE: ${{ inputs.incompatible_fixture }}
+      AISW_CANDIDATE_COMMIT: ${{ needs.freeze.outputs.commit }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.freeze.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: upstream-frozen-plan
+      - name: Prepare disposable Unix root
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          probe_root="/tmp/aisw-upstream-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          mkdir -m 700 "$probe_root"
+          printf 'AISW_STORAGE_PROBE_ROOT=%s\n' "$probe_root" >> "$GITHUB_ENV"
+          sentinel="$HOME/aisw-upstream-sentinel-${GITHUB_RUN_ID}"
+          printf 'real-home isolation control\n' > "$sentinel"
+          printf 'AISW_REAL_HOME_SENTINEL=%s\n' "$sentinel" >> "$GITHUB_ENV"
+          if ! command -v gpg >/dev/null; then
+            if [ "$RUNNER_OS" = macOS ]; then brew install gnupg; else sudo apt-get update && sudo apt-get install -y gnupg; fi
+          fi
+      - name: Prepare private Windows root
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:LOCALAPPDATA "aisw-upstream-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory -Path $root | Out-Null
+          $identity = [Security.Principal.WindowsIdentity]::GetCurrent().User
+          $acl = Get-Acl $root
+          $acl.SetAccessRuleProtection($true, $false)
+          $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($identity, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
+          Set-Acl -Path $root -AclObject $acl
+          "AISW_STORAGE_PROBE_ROOT=$root" >> $env:GITHUB_ENV
+          "AISW_PROFILE_POWERSHELL=$((Get-Process -Id $PID).Path)" >> $env:GITHUB_ENV
+          if (!(Get-Command gpg -ErrorAction SilentlyContinue)) { choco install gnupg --yes --no-progress; if ($LASTEXITCODE) { throw 'GPG installation failed' } }
+      - name: Test Windows profile ownership before downloads
+        if: runner.os == 'Windows'
+        run: node .github/scripts/upstream_runner.mjs preflight "${{ env.AISW_STORAGE_PROBE_ROOT }}"
+      - name: Acquire only frozen verified artifacts
+        run: node .github/scripts/upstream_runner.mjs acquire "${{ env.AISW_STORAGE_PROBE_ROOT }}" upstream-plan.json "${{ needs.freeze.outputs.commit }}"
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: bash .github/scripts/install-linux-dependencies.sh libdbus-1-dev pkg-config
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Build exact release candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked --release
+          node --input-type=module <<'JS'
+          import { copyFile, chmod } from 'node:fs/promises';
+          import { join } from 'node:path';
+          const suffix = process.platform === 'win32' ? '.exe' : '';
+          const destination = join(process.env.AISW_STORAGE_PROBE_ROOT, 'bin', `aisw-release${suffix}`);
+          await copyFile(`target/release/aisw${suffix}`, destination);
+          await chmod(destination, 0o700);
+          JS
+      - name: Block probe executable networking on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = $env:AISW_STORAGE_PROBE_ROOT
+          $plan = Get-Content -Raw upstream-plan.json | ConvertFrom-Json
+          $paths = @((Join-Path $root 'bin/control-node.exe'), (Join-Path $root 'bin/aisw-release.exe'))
+          foreach ($case in $plan.cases | Where-Object { $_.platform -eq 'win32' -and $_.arch -eq 'x64' }) {
+            foreach ($binary in @('aisw.exe', 'node.exe', 'claude.exe', 'codex.exe', 'agy.exe')) {
+              $paths += Join-Path $root "case-$($case.tool)-$($case.version)/bin/$binary"
+            }
+          }
+          $index = 0
+          foreach ($path in $paths) {
+            New-NetFirewallRule -DisplayName "AISW upstream probe $index" -Direction Outbound -Program $path -Action Block -Profile Any | Out-Null
+            $index++
+          }
+          $ip = Resolve-DnsName api.github.com -Type A | Where-Object IPAddress | Select-Object -First 1 -ExpandProperty IPAddress
+          "AISW_PROBE_CONTROL_IP=$ip" >> $env:GITHUB_ENV
+      - name: Test actual credential readers and switching offline
+        run: node .github/scripts/upstream_runner.mjs probe "${{ env.AISW_STORAGE_PROBE_ROOT }}" "${{ needs.freeze.outputs.commit }}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: upstream-${{ matrix.os }}
+          path: ${{ env.AISW_STORAGE_PROBE_ROOT }}/reports/*.json
+          retention-days: 90
+          if-no-files-found: error
+      - name: Remove disposable Unix state
+        if: ${{ always() && runner.os != 'Windows' }}
+        shell: bash
+        run: |
+          if [ -n "${AISW_STORAGE_PROBE_ROOT:-}" ]; then
+            python3 -c 'import os,shutil; shutil.rmtree(os.environ["AISW_STORAGE_PROBE_ROOT"], ignore_errors=True)'
+          fi
+          if [ -n "${AISW_REAL_HOME_SENTINEL:-}" ]; then rm -- "$AISW_REAL_HOME_SENTINEL"; fi
+      - name: Remove disposable Windows state
+        if: ${{ always() && runner.os == 'Windows' }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Get-NetFirewallRule -DisplayName 'AISW upstream probe *' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+          if ($env:AISW_STORAGE_PROBE_ROOT -and (Test-Path $env:AISW_STORAGE_PROBE_ROOT)) {
+            foreach ($lease in Get-ChildItem -LiteralPath $env:AISW_STORAGE_PROBE_ROOT -Recurse -Filter 'windows-profile-lease.json') {
+              $record = Get-Content -Raw -LiteralPath $lease.FullName | ConvertFrom-Json
+              & .github/scripts/windows_probe_profile.ps1 -Action release -Root $lease.DirectoryName -LeaseId $record.nonce -Provider $record.provider
+            }
+            Remove-Item -Recurse -Force -LiteralPath $env:AISW_STORAGE_PROBE_ROOT
+          }
+
+  report:
+    needs: [freeze, probe]
+    if: always()
+    runs-on: ubuntu-latest
+    concurrency:
+      group: upstream-drift-reporter-${{ github.repository }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.freeze.outputs.commit || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: upstream-*
+          path: compatibility-reports
+      - name: Summarize evidence and report drift
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AISW_REPORT_DRIFT: ${{ (github.event_name == 'schedule' || inputs.report_drift) && !inputs.incompatible_fixture }}
+        run: node .github/scripts/upstream_report.mjs compatibility-reports
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: upstream-compatibility-report
+          path: compatibility-reports/release-report.*
+          retention-days: 90
+          if-no-files-found: error

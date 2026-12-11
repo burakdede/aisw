@@ -21,6 +21,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Install Node for compatibility harness tests
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
+
+      - name: Test compatibility harness
+        run: node --test .github/scripts/*.test.mjs
+
       - name: Install system dependencies
         run: bash .github/scripts/install-linux-dependencies.sh libdbus-1-dev pkg-config
 

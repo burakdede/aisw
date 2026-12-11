@@ -992,7 +992,11 @@ fn config_uses_file_store(contents: &str) -> bool {
 }
 
 #[cfg(test)]
+mod native_store_canary;
+
+#[cfg(test)]
 mod tests {
+
     use tempfile::tempdir;
 
     use super::*;

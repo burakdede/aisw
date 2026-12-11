@@ -138,6 +138,22 @@ API key profiles store a `.env` file containing `GEMINI_API_KEY=<key>`. Switchin
 
 **Fail-closed** means `aisw` refuses the operation rather than guessing. For example, Codex keyring-only or ephemeral auth is diagnosed rather than synthesized into an importable profile.
 
+## Automated upstream evidence
+
+The upstream compatibility workflow freezes the audited baseline and official
+latest stable artifacts, then runs the actual AISW release binary against their
+credential readers on Linux x64/ARM64, macOS Intel/ARM64 and Windows x64. Reports
+include source revisions, artifact integrity/SHA-256, exact candidate commit,
+per-case checks and explicit limitations. Missing evidence fails validation;
+passing `--version` alone cannot promote a baseline.
+
+The daily, manual and reusable release gate retains sanitized evidence for 90
+days and reports drift without changing baseline constants. Synthetic offline
+and loopback tests establish credential selection, switching and rollback;
+paid provider accounts and real native-store canaries remain separate. See
+[the testing strategy](https://github.com/burakdede/aisw/blob/main/TESTING.md#frozen-upstream-compatibility-gate)
+for reproduction and report details.
+
 `aisw add --credential-backend ...` sets the managed profile backend only. It does not force the upstream CLI's live auth backend.
 
 ## References
