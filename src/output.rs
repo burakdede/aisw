@@ -107,7 +107,11 @@ pub fn next_step_after_add(tool: Tool, profile_name: &str, set_active: bool) -> 
     if set_active {
         "Run 'aisw status' to confirm the current state.".to_owned()
     } else {
-        format!("Run 'aisw use {} {}' to activate it.", tool, profile_name)
+        format!(
+            "Run 'aisw use {} {}' to activate it.",
+            tool.cli_name(),
+            profile_name
+        )
     }
 }
 
@@ -116,7 +120,11 @@ pub fn next_step_after_use() -> &'static str {
 }
 
 pub fn next_step_after_restore(tool: Tool, profile_name: &str) -> String {
-    format!("Run 'aisw use {} {}' to switch to it.", tool, profile_name)
+    format!(
+        "Run 'aisw use {} {}' to switch to it.",
+        tool.cli_name(),
+        profile_name
+    )
 }
 
 pub fn print_fix(message: impl AsRef<str>) {
@@ -382,6 +390,23 @@ fn should_enable_color(no_color_flag: bool, no_color_env: Option<OsString>) -> b
 #[cfg(test)]
 mod tests {
     use super::{ellipsize, redact_sensitive_text, should_enable_color};
+    use crate::{cli::Cli, types::Tool};
+    use clap::Parser;
+
+    #[test]
+    fn next_steps_generate_parseable_commands_for_every_tool() {
+        for tool in Tool::ALL {
+            for message in [
+                super::next_step_after_add(tool, "work", false),
+                super::next_step_after_add(tool, "work", true),
+                super::next_step_after_restore(tool, "work"),
+            ] {
+                let command = message.split('\'').nth(1).unwrap();
+                Cli::try_parse_from(command.split_whitespace())
+                    .unwrap_or_else(|error| panic!("{command}: {error}"));
+            }
+        }
+    }
 
     #[test]
     fn color_enabled_by_default() {

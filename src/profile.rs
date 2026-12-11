@@ -50,7 +50,7 @@ impl ProfileStore {
                  Run 'aisw list {}' to see existing profiles, or choose a different name.",
                 name,
                 tool,
-                tool
+                tool.cli_name()
             );
         }
         fs::create_dir_all(&dir)
@@ -66,7 +66,7 @@ impl ProfileStore {
                  Run 'aisw list {}' to see available profiles.",
                 name,
                 tool,
-                tool
+                tool.cli_name()
             );
         }
         fs::remove_dir_all(&dir)
@@ -86,7 +86,7 @@ impl ProfileStore {
                  Run 'aisw list {}' to see available profiles.",
                 old_name,
                 tool,
-                tool
+                tool.cli_name()
             );
         }
         if new_dir.exists() {
@@ -95,7 +95,7 @@ impl ProfileStore {
                  Run 'aisw list {}' to see existing profiles, or choose a different name.",
                 new_name,
                 tool,
-                tool
+                tool.cli_name()
             );
         }
 

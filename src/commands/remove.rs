@@ -245,21 +245,21 @@ fn resolve_profile_name(args: &RemoveArgs, home: &Path) -> Result<String> {
         bail!(
             "no profiles stored for {}.\n  Add one first with: aisw add {} <profile> --api-key <key>",
             args.tool.display_name(),
-            args.tool
+            args.tool.cli_name()
         );
     }
 
     if runtime::is_non_interactive() {
         bail!(
             "remove requires a profile name in non-interactive mode.\n  Re-run as: aisw remove {} <profile>",
-            args.tool
+            args.tool.cli_name()
         );
     }
 
     if !(std::io::stdin().is_terminal() && std::io::stdout().is_terminal()) {
         bail!(
             "remove without a profile requires an interactive TTY.\n  Re-run as: aisw remove {} <profile>",
-            args.tool
+            args.tool.cli_name()
         );
     }
 

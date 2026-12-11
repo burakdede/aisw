@@ -162,7 +162,7 @@ fn run_restore(args: BackupRestoreArgs, home: &Path) -> Result<()> {
                     })
                 }).collect::<Vec<_>>(),
                 "activated": false,
-                "next_action": restored.first().map(|entry| format!("aisw use {} {}", entry.tool, entry.profile)),
+                "next_action": restored.first().map(|entry| format!("aisw use {} {}", entry.tool.cli_name(), entry.profile)),
             }),
         )?;
     }

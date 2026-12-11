@@ -1,5 +1,43 @@
 mod common;
 
+#[test]
+fn antigravity_command_errors_offer_parseable_remediation() {
+    use clap::Parser;
+    let env = common::TestEnv::new();
+    env.add_fake_tool("agy", "agy 1.5.29");
+    let check = |args: &[&str]| {
+        let output = env.cmd().args(args).assert().failure().get_output().clone();
+        let message = String::from_utf8(output.stderr).unwrap();
+        let commands: Vec<_> = message
+            .lines()
+            .filter_map(|line| {
+                line.split_once("aisw ").map(|(_, rest)| {
+                    let command = rest.split('\'').next().unwrap();
+                    format!("aisw {command}")
+                        .replace("<profile>", "work")
+                        .replace("<old>", "work")
+                        .replace("<new>", "renamed")
+                        .replace("<key>", "synthetic-key")
+                })
+            })
+            .collect();
+        assert!(!commands.is_empty(), "{message}");
+        for command in commands {
+            aisw::cli::Cli::try_parse_from(command.split_whitespace())
+                .unwrap_or_else(|error| panic!("{command}: {error}"));
+        }
+    };
+    check(&["--non-interactive", "use", "antigravity"]);
+    env.cmd()
+        .args(["add", "antigravity", "work", "--api-key", "synthetic-key"])
+        .assert()
+        .success();
+    check(&["--non-interactive", "use", "antigravity"]);
+    check(&["--non-interactive", "remove", "antigravity"]);
+    check(&["--non-interactive", "rename", "antigravity"]);
+    check(&["--non-interactive", "use", "antigravity", "missing"]);
+}
+
 use common::TestEnv;
 use predicates::str::contains;
 #[cfg(target_os = "linux")]

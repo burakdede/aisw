@@ -885,28 +885,28 @@ fn resolve_profile_name(
         anyhow::bail!(
             "no profiles stored for {}.\n  Add one first with: aisw add {} <profile> --api-key <key>",
             tool.display_name(),
-            tool
+            tool.cli_name()
         );
     }
 
     if crate::runtime::is_non_interactive() {
         anyhow::bail!(
             "use requires a profile name in non-interactive mode.\n  Re-run as: aisw use {} <profile>",
-            tool
+            tool.cli_name()
         );
     }
 
     if emit_env {
         anyhow::bail!(
             "--emit-env requires an explicit profile name.\n  Re-run as: aisw use {} <profile> --emit-env",
-            tool
+            tool.cli_name()
         );
     }
 
     if !stdin_stdout_are_tty() {
         anyhow::bail!(
             "use without a profile requires an interactive TTY.\n  Re-run as: aisw use {} <profile>",
-            tool
+            tool.cli_name()
         );
     }
 
