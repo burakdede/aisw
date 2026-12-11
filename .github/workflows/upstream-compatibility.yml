@@ -5,6 +5,11 @@ on:
     - cron: '20 5 * * *'
   workflow_dispatch:
     inputs:
+      runner:
+        description: Focus a diagnostic run on one target (complete evidence requires all)
+        type: choice
+        default: all
+        options: [all, ubuntu-latest, ubuntu-24.04-arm, macos-15-intel, macos-latest, windows-latest]
       ref:
         description: Exact AISW ref to validate (defaults to this workflow ref)
         type: string
@@ -18,6 +23,9 @@ on:
         default: true
   workflow_call:
     inputs:
+      runner:
+        type: string
+        default: all
       ref:
         required: true
         type: string
@@ -76,7 +84,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15-intel, macos-latest, windows-latest]
+        os: ${{ fromJSON(inputs.runner == 'windows-latest' && '["windows-latest"]' || inputs.runner == 'ubuntu-latest' && '["ubuntu-latest"]' || inputs.runner == 'ubuntu-24.04-arm' && '["ubuntu-24.04-arm"]' || inputs.runner == 'macos-15-intel' && '["macos-15-intel"]' || inputs.runner == 'macos-latest' && '["macos-latest"]' || '["ubuntu-latest","ubuntu-24.04-arm","macos-15-intel","macos-latest","windows-latest"]') }}
     env:
       AISW_DISPOSABLE_STORE_PROBE: '1'
       AISW_INCOMPATIBLE_FIXTURE: ${{ inputs.incompatible_fixture }}

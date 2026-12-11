@@ -65,7 +65,10 @@ export async function verifyClaudeManifest({ spec, manifest, signature, key, roo
       }
     }
     if (shown.code !== 0 || primary.length !== 1 || primary[0] !== fingerprint) {
-      throw new Error('Claude signing key fingerprint does not match the official pin');
+      throw Object.assign(new Error('Claude signing key fingerprint does not match the official pin'), {
+        diagnostic: { stage: 'signing-key-inspection', exitCode: shown.code, primaryFingerprints: primary,
+          message: shown.stderr.split(home).join('<gpg-home>').slice(0, 1000) },
+      });
     }
     const keyring = join(home, 'release-key.gpg');
     if ((await invoke(['--dearmor', '--output', keyring, join(home, 'key.asc')])).code !== 0) throw new Error('Claude signing key conversion failed');

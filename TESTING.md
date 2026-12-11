@@ -218,3 +218,64 @@ and network namespaces, macOS denies networking and real-home access, and
 Windows uses executable firewall rules plus a positive/negative network
 control. This opt-in experiment does not yet replace the full daily/reusable
 release gate, architecture matrix or drift reporter required by #293.
+
+## Frozen upstream compatibility gate
+
+`upstream-compatibility.yml` runs daily at 05:20 UTC, supports manual dispatch,
+and exposes `workflow_call` for release validation. It freezes the shipped
+Rust baselines and official latest stable artifacts before executing providers.
+The matrix matches all five shipped targets: Linux x64/ARM64, macOS Intel/ARM64
+and Windows x64. Matching baseline/latest versions execute once with both roles.
+Resolution errors, missing reports, changed digests and reader failures fail the
+gate. It never promotes a baseline automatically.
+
+The suite uses actual AISW release binaries and pinned provider artifacts.
+Codex exercises file credential selection and A/B/A rollback; Gemini uses the
+released package's credential readers and API/OAuth switching; Claude and
+Antigravity complete synthetic loopback conversations and verify the selected
+request key, status/verify, sentinels and failed metadata saves. Release builds
+intentionally ignore fake-store overrides. Managed-keyring simulations use the
+Rust regression suite; real native stores use the separate opt-in canary.
+Synthetic sessions do not certify paid provider accounts or Antigravity's
+native OAuth runtime.
+
+Linux probes hide real homes in mount namespaces and use private networking;
+only fixture loopback is enabled for model conversations. macOS denies real-home
+and securityd access and permits only fixture outbound connections. Windows
+uses per-executable firewall rules and leased provider directories in a fresh
+hosted VM, with private ACLs, pre-existing-state refusal and ownership-checked
+cleanup. Its profile adapter now leases `.gemini`, `.codex` or `.claude` for the
+provider being tested; Claude's initially absent sidecar is also cleaned up.
+
+Local harness checks:
+
+```sh
+node --test .github/scripts/*.test.mjs
+actionlint .github/workflows/upstream-compatibility.yml
+shellcheck .github/scripts/offline-linux.sh
+shfmt -d .github/scripts/offline-linux.sh
+```
+
+Run the complete normal suite on a pushed branch:
+
+```sh
+gh workflow run credential-store-canary.yml --ref <branch> \
+  -f run_canary=false -f upstream_suite=true -f incompatible_fixture=false
+```
+
+Repeat with `incompatible_fixture=true` for a controlled red run. It must retain
+failed reader/status/verify checks in the reports. `codex_probe_os=windows-latest`
+can focus a diagnostic run; omitted targets remain missing evidence, so a
+focused result cannot certify the release. Once the new workflow is on main,
+its direct manual entry point accepts `ref`, `runner`, `report_drift` and
+`incompatible_fixture` inputs.
+
+The sanitized schema records candidate/fixture commits, timestamp, run URL,
+OS/architecture, provider version/roles, official source and integrity,
+artifact SHA-256, checks and explicit coverage limitations. Reports and readable
+job summaries are retained for 90 days. The combined
+`upstream-compatibility-report` artifact supplies `release-report.json` and
+`release-report.md` for release attachment. A narrow reporter, separate from
+read-only execution jobs, updates one `compatibility-drift` issue and evidence
+comment per tool/version. Controlled tests disable issue creation. A reviewed
+baseline promotion must link the exact passing report and artifact provenance.
