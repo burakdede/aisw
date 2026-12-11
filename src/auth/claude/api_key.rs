@@ -197,7 +197,11 @@ pub(crate) fn credential_env_lines(
     auth_method: AuthMethod,
 ) -> Result<Vec<String>> {
     if let Some(variable) = overriding_auth_environment() {
-        bail!("{variable} overrides Claude profile authentication. Remove it from this shell before switching Claude profiles.");
+        bail!(
+            "{variable} overrides Claude profile authentication.\n  \
+             Run '{}' in this shell, then retry the switch.",
+            files::unset_line(variable)
+        );
     }
     match auth_method {
         AuthMethod::ApiKey => {
@@ -212,13 +216,21 @@ pub(crate) fn credential_env_lines(
             let mut lines = Vec::new();
             if let Some(key) = environment_value("ANTHROPIC_API_KEY") {
                 if environment_value(KEY_OWNER).as_deref() != Some(key_digest(&key).as_str()) {
-                    bail!("ANTHROPIC_API_KEY is set outside AISW and overrides Claude OAuth. Remove it from this shell before switching to OAuth.");
+                    bail!(
+                        "ANTHROPIC_API_KEY is set outside AISW and overrides Claude OAuth.\n  \
+                         Run '{}' in this shell, then retry the switch.",
+                        files::unset_line("ANTHROPIC_API_KEY")
+                    );
                 }
                 lines.push(files::unset_line("ANTHROPIC_API_KEY"));
             }
             for variable in ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_PROFILE"] {
                 if environment_value(variable).is_some() {
-                    bail!("{variable} overrides the stored Claude OAuth profile. Remove it from this shell before switching to OAuth.");
+                    bail!(
+                        "{variable} overrides the stored Claude OAuth profile.\n  \
+                         Run '{}' in this shell, then retry the switch.",
+                        files::unset_line(variable)
+                    );
                 }
             }
             lines.push(files::unset_line(KEY_OWNER));

@@ -214,6 +214,12 @@ fn claude_api_exports_and_oauth_cleanup_use_native_shell_syntax() {
         ),
         (
             "fish",
+            false,
+            "set -gx ANTHROPIC_API_KEY",
+            "set -e ANTHROPIC_API_KEY",
+        ),
+        (
+            "fish",
             true,
             "set -gx ANTHROPIC_API_KEY",
             "set -e ANTHROPIC_API_KEY",

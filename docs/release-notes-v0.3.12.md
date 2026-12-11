@@ -13,6 +13,9 @@ clearer while preserving existing saved profiles and machine contracts.
   obsolete managed plaintext. Historical backups and unrelated live files stay intact.
 - Interactive shell-hook opt-out, generated remediation commands and Codex
   runtime-lock permission diagnostics now follow their documented contracts.
+- Shell hooks preserve failed activation status, keep foreign credentials intact
+  and show shell-specific recovery commands. Fish uses native syntax and keeps
+  multiline exports separate. Reload the hook or open a new terminal after upgrading.
 - Successful imports and adds show completion separately from compatibility
   advice. Version inequality alone does not establish incompatibility.
 

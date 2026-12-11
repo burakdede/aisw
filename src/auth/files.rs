@@ -205,8 +205,8 @@ pub(crate) fn shell_single_quote(value: &str) -> String {
 /// active shell.
 ///
 /// Fish cannot `eval` POSIX `export KEY=value` lines; it needs `set -gx KEY value`.
-/// We detect Fish by checking for `FISH_VERSION`, which Fish always exports into
-/// child-process environments.
+/// The hook identifies Fish through `AISW_SHELL`; `FISH_VERSION` remains a
+/// supported hint for existing callers.
 pub(crate) fn emit_export(key: &str, value: &str) {
     println!("{}", export_line(key, value));
 }
@@ -214,7 +214,7 @@ pub(crate) fn emit_export(key: &str, value: &str) {
 pub(crate) fn export_line(key: &str, value: &str) -> String {
     match std::env::var("AISW_SHELL").ok().as_deref() {
         Some("pwsh") => format!("$env:{} = {}", key, powershell_single_quote(value)),
-        _ if std::env::var_os("FISH_VERSION").is_some() => {
+        _ if is_fish_shell() => {
             format!("set -gx {} {}", key, shell_single_quote(value))
         }
         _ => format!("export {}={}", key, shell_single_quote(value)),
@@ -230,9 +230,14 @@ pub(crate) fn emit_unset(key: &str) {
 pub(crate) fn unset_line(key: &str) -> String {
     match std::env::var("AISW_SHELL").ok().as_deref() {
         Some("pwsh") => format!("Remove-Item Env:{} -ErrorAction SilentlyContinue", key),
-        _ if std::env::var_os("FISH_VERSION").is_some() => format!("set -e {}", key),
+        _ if is_fish_shell() => format!("if set -q {key}; set -e {key}; end"),
         _ => format!("unset {}", key),
     }
+}
+
+fn is_fish_shell() -> bool {
+    std::env::var("AISW_SHELL").as_deref() == Ok("fish")
+        || std::env::var_os("FISH_VERSION").is_some()
 }
 
 fn powershell_single_quote(value: &str) -> String {

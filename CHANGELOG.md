@@ -36,6 +36,13 @@
 
 ### Fixed
 
+- Shell hooks preserve activation failures and show authentication conflicts
+  without evaluating failed exports or masking exit status with prompt checks.
+  Conflict diagnostics include a recovery command for the active shell.
+- Fish switching uses native export/unset syntax, preserves multiline exports
+  and safely handles variables that are already absent. Reload the hook after
+  upgrading to update existing terminal sessions.
+
 - Successful add/import output separates completion from labeled compatibility
   advice. Unverified or unavailable versions remain advisory; failed operations
   retain their failures. JSON/progress field names and status spellings are unchanged.

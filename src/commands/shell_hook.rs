@@ -31,9 +31,12 @@ __aisw_install_prompt_hook() {
 }
 aisw() {
   if [ \"$1\" = \"use\" ] || { [ \"$1\" = \"context\" ] && [ \"$2\" = \"use\" ]; }; then
-    eval \"$(command aisw \"$@\" --emit-env 2>/dev/null)\"
-    command aisw \"$@\"
-    __aisw_prompt_check
+    local __aisw_env
+    __aisw_env=$(command aisw \"$@\" --emit-env) || return $?
+    eval \"$__aisw_env\" || return $?
+    command aisw \"$@\" || return $?
+    __aisw_prompt_check || true
+    return 0
   else
     command aisw \"$@\"
   fi
@@ -74,9 +77,20 @@ end
 
 function aisw
   if test \"$argv[1]\" = \"use\"; or begin; test \"$argv[1]\" = \"context\"; and test \"$argv[2]\" = \"use\"; end
-    eval (command aisw $argv --emit-env 2>/dev/null)
+    set -l env_script (command aisw $argv --emit-env | string collect)
+    set -l result $pipestatus[1]
+    if test $result -ne 0
+      return $result
+    end
+    eval $env_script
+    or return $status
     command aisw $argv
+    set result $status
+    if test $result -ne 0
+      return $result
+    end
     __aisw_prompt_check
+    return 0
   else
     command aisw $argv
   end
@@ -145,12 +159,29 @@ function global:aisw {
   param([Parameter(ValueFromRemainingArguments = $true)][string[]]$ArgsRest)
   $aiswBin = __aisw_bin
   if ($ArgsRest.Length -gt 0 -and ($ArgsRest[0] -eq 'use' -or ($ArgsRest.Length -gt 1 -and $ArgsRest[0] -eq 'context' -and $ArgsRest[1] -eq 'use'))) {
-    $envScript = & $aiswBin @ArgsRest --emit-env 2>$null | Out-String
+    $envScript = & $aiswBin @ArgsRest --emit-env | Out-String
+    $activationExit = $LASTEXITCODE
+    if ($activationExit -ne 0) {
+      $global:LASTEXITCODE = $activationExit
+      return
+    }
     if (-not [string]::IsNullOrWhiteSpace($envScript)) {
-      Invoke-Expression $envScript
+      try {
+        Invoke-Expression $envScript -ErrorAction Stop
+      } catch {
+        $global:LASTEXITCODE = 1
+        Write-Error 'Could not apply the AISW shell environment.' -ErrorAction Continue
+        return
+      }
     }
     & $aiswBin @ArgsRest
+    $activationExit = $LASTEXITCODE
+    if ($activationExit -ne 0) {
+      $global:LASTEXITCODE = $activationExit
+      return
+    }
     __aisw_prompt_check
+    $global:LASTEXITCODE = 0
   } else {
     & $aiswBin @ArgsRest
   }
