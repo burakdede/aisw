@@ -111,12 +111,15 @@ console.log(${JSON.stringify(prefix)} + JSON.stringify({
 
 export async function probeGemini({ root, packageRoot, version, aiswBinary, execute, incompatibleFixture = false }) {
   if (typeof execute !== 'function') throw new Error('A verified offline sandbox executor is required');
+  const stage = name => writeFile(join(root, 'gemini-stage'), name, { mode: 0o600 });
+  await stage('profile-acquire');
   const profile = process.platform === 'win32' ? await acquireWindowsProfile(root) : undefined;
-  try { return await probeGeminiInProfile({ root, packageRoot, version, aiswBinary, execute, incompatibleFixture, profile }); }
+  try { return await probeGeminiInProfile({ root, packageRoot, version, aiswBinary, execute, incompatibleFixture, profile, stage }); }
   finally { await profile?.dispose(); }
 }
 
-async function probeGeminiInProfile({ root, packageRoot, version, aiswBinary, execute, incompatibleFixture, profile }) {
+async function probeGeminiInProfile({ root, packageRoot, version, aiswBinary, execute, incompatibleFixture, profile, stage }) {
+  await stage('filesystem-setup');
   const bin = join(root, 'bin');
   const home = profile?.home || join(root, 'home');
   const workspace = join(root, 'workspace');
@@ -127,6 +130,7 @@ async function probeGeminiInProfile({ root, packageRoot, version, aiswBinary, ex
   const aisw = join(bin, process.platform === 'win32' ? 'aisw.exe' : 'aisw');
   await copyFile(process.execPath, node); await chmod(node, 0o700);
   await copyFile(aiswBinary, aisw); await chmod(aisw, 0o700);
+  await stage('reader-discovery');
   const readers = await prepareGeminiReaders(packageRoot);
   try {
     if (process.platform === 'win32') {
@@ -140,9 +144,11 @@ async function probeGeminiInProfile({ root, packageRoot, version, aiswBinary, ex
     const options = { env, cwd: workspace };
     const checks = [];
     const check = (name, passed) => checks.push({ name, status: passed ? 'passed' : 'failed' });
+    await stage('installed-version');
     const startup = await execute(node, [readers.entry, '--version'], options);
     check('installed-exact-version', startup.code === 0 && startup.stdout.split(/\s+/).some(word => word.replace(/^v/, '') === version));
     const runAisw = async args => {
+      await stage(`aisw-${args[0]}`);
       const result = await execute(aisw, [...args, '--json'], options);
       if (result.code !== 0) throw new Error(`AISW ${args[0]} failed during Gemini probe`);
       const json = JSON.parse(result.stdout);
@@ -166,6 +172,7 @@ async function probeGeminiInProfile({ root, packageRoot, version, aiswBinary, ex
       await runAisw(['add', 'gemini', name, '--from-live']);
     }
     const inspect = async name => {
+      await stage('released-reader');
       const selected = await inspectGeminiConfiguration({ readers, root, nodeBinary: node, execute, env, cwd: workspace,
         ...(apiKeys[name] ? { expectedApiKey: apiKeys[name] } : { expectedAccessToken: accessTokens[name] }) });
       check(`released-reader-${name}`, Object.values(selected).every(value => value === true || value === null));
@@ -173,6 +180,7 @@ async function probeGeminiInProfile({ root, packageRoot, version, aiswBinary, ex
       const status = await runAisw(['status', '--tool', 'gemini']);
       const row = (Array.isArray(status) ? status : status.tools).find(item => item.tool === 'gemini');
       check(`aisw-live-match-${name}`, row?.active_profile === name && row.active_profile_applied === true);
+      await stage('aisw-verify');
       const verified = await execute(aisw, ['verify', '--json'], options);
       const report = JSON.parse(verified.stdout);
       check(`aisw-verify-${name}`, report.tools?.find(item => item.tool === 'gemini')?.status === 'pass');
@@ -194,11 +202,13 @@ async function probeGeminiInProfile({ root, packageRoot, version, aiswBinary, ex
     await mkdir(join(root, 'aisw/config.json.tmp'));
     for (const target of ['api-b', 'oauth-b']) {
       const before = await snapshot();
+      await stage('aisw-rollback');
       const failed = await execute(aisw, ['use', 'gemini', target, '--json'], options);
       check(`failed-${target}-reported`, failed.code !== 0);
       check(`failed-${target}-restored-auth-state`, JSON.stringify(await snapshot()) === JSON.stringify(before));
       await inspect('oauth-a');
     }
+    await stage('complete');
     return { tool: 'gemini', version, coverage: 'offline-credential-configuration-with-released-readers',
       nativeStore: 'not-tested', providerSession: 'not-tested', optionalNativeAddons: 'not-installed',
       incompatibleFixture, isolation: profile?.isolation || 'redirected-home', provenance: readers.provenance,

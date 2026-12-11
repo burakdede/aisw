@@ -1,4 +1,4 @@
-import { chmod, copyFile, mkdir, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { acquireGeminiPackage } from './gemini_package.mjs';
@@ -47,7 +47,11 @@ async function probe(root) {
         aiswBinary: process.env.AISW_RELEASE_PROBE_BINARY, execute,
         incompatibleFixture: process.env.AISW_INCOMPATIBLE_FIXTURE === 'true' }));
     } catch (error) {
-      reports.push({ version, status: 'failed', reason: error.message === 'Probe timed out' ? 'process-timeout' : 'gemini-probe-error' });
+      const stage = await readFile(join(caseRoot, 'gemini-stage'), 'utf8').catch(error => { if (error.code === 'ENOENT') return undefined; throw error; });
+      const knownStages = ['profile-acquire', 'filesystem-setup', 'reader-discovery', 'installed-version', 'aisw-add', 'aisw-use', 'aisw-status',
+        'released-reader', 'aisw-verify', 'aisw-rollback', 'complete'];
+      reports.push({ version, status: 'failed', reason: error.message === 'Probe timed out' ? 'process-timeout' : 'gemini-probe-error',
+        lastStage: knownStages.includes(stage) ? stage : undefined });
     }
   }
   const report = { ...base, status: reports.every(row => row.status === 'passed') ? 'passed' : 'failed', networkControl: 'passed', reports };
