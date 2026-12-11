@@ -104,6 +104,24 @@ is a failed experiment, not evidence that native authentication is broken.
 Inspect the individual checks and distinguish upstream storage capability
 from AISW integration and provider acceptance, which remain separate gates.
 
+## Claude signed acquisition
+
+`claude_signature.mjs` verifies the exact manifest bytes with GPG before
+downloading an executable. The sole primary key must match Anthropic's
+documented fingerprint `31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE`. Verification
+uses a disposable, exclusive public keyring with agent startup and automatic
+key retrieval disabled. The signed version/platform/checksum must match the
+frozen artifact descriptor; its binary SHA-256 is checked during download.
+Reports retain manifest/signature/key hashes. No user GPG configuration,
+private keys or trust database is used. GPG is required for these Node tests.
+
+The public fixtures under `.github/scripts/fixtures/claude/` come from the
+official `downloads.claude.ai/keys/claude-code.asc` and the `2.1.266` release's
+manifest/signature. Tests run real GPG, including tampered bytes, a mismatched
+artifact and an invalid key. See the [official signature instructions](https://code.claude.com/docs/en/setup#verify-the-manifest-signature).
+Signature verification establishes artifact provenance; credential behavior
+still requires the separate offline switching probe.
+
 ## Gemini released-reader harness
 
 `gemini_package.mjs` acquires the frozen official npm archive and generates a
