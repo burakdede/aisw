@@ -3,6 +3,7 @@ import { chmod, copyFile, mkdir, readFile, realpath, rm, stat, writeFile } from 
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isolatedEnvironment } from './upstream_probe.mjs';
+import { acquireWindowsProfile } from './windows_probe_profile.mjs';
 
 const addedExport = '\nexport {fetchCachedCredentialsList as aiswFetchCachedCredentialsList};\n';
 const digest = value => createHash('sha256').update(value).digest('hex');
@@ -110,10 +111,16 @@ console.log(${JSON.stringify(prefix)} + JSON.stringify({
 
 export async function probeGemini({ root, packageRoot, version, aiswBinary, execute, incompatibleFixture = false }) {
   if (typeof execute !== 'function') throw new Error('A verified offline sandbox executor is required');
-  if (process.platform === 'win32') throw new Error('Windows release probing requires a disposable OS-profile adapter');
+  const profile = process.platform === 'win32' ? await acquireWindowsProfile(root) : undefined;
+  try { return await probeGeminiInProfile({ root, packageRoot, version, aiswBinary, execute, incompatibleFixture, profile }); }
+  finally { await profile?.dispose(); }
+}
+
+async function probeGeminiInProfile({ root, packageRoot, version, aiswBinary, execute, incompatibleFixture, profile }) {
   const bin = join(root, 'bin');
-  const home = join(root, 'home');
-  for (const directory of [bin, join(root, 'tmp'), join(home, '.git'), join(home, '.gemini/antigravity-cli'), join(home, '.gemini/config')]) {
+  const home = profile?.home || join(root, 'home');
+  const workspace = join(root, 'workspace');
+  for (const directory of [bin, join(root, 'tmp'), join(workspace, '.git'), join(home, '.gemini/antigravity-cli'), join(home, '.gemini/config')]) {
     await mkdir(directory, { recursive: true, mode: 0o700 });
   }
   const node = join(bin, process.platform === 'win32' ? 'node.exe' : 'node');
@@ -129,8 +136,8 @@ export async function probeGemini({ root, packageRoot, version, aiswBinary, exec
       const quote = value => `'${value.replaceAll("'", "'\\''")}'`;
       await writeFile(join(bin, 'gemini'), `#!/bin/sh\nexec ${quote(node)} ${quote(readers.entry)} "$@"\n`, { mode: 0o700 });
     }
-    const env = { ...isolatedEnvironment(root, bin), GEMINI_CLI_NO_RELAUNCH: '1', GEMINI_TELEMETRY_ENABLED: 'false', NO_UPDATE_NOTIFIER: '1' };
-    const options = { env, cwd: home };
+    const env = { ...isolatedEnvironment(root, bin, process.env.SystemRoot, home), GEMINI_CLI_NO_RELAUNCH: '1', GEMINI_TELEMETRY_ENABLED: 'false', NO_UPDATE_NOTIFIER: '1' };
+    const options = { env, cwd: workspace };
     const checks = [];
     const check = (name, passed) => checks.push({ name, status: passed ? 'passed' : 'failed' });
     const startup = await execute(node, [readers.entry, '--version'], options);
@@ -159,7 +166,7 @@ export async function probeGemini({ root, packageRoot, version, aiswBinary, exec
       await runAisw(['add', 'gemini', name, '--from-live']);
     }
     const inspect = async name => {
-      const selected = await inspectGeminiConfiguration({ readers, root, nodeBinary: node, execute, env, cwd: home,
+      const selected = await inspectGeminiConfiguration({ readers, root, nodeBinary: node, execute, env, cwd: workspace,
         ...(apiKeys[name] ? { expectedApiKey: apiKeys[name] } : { expectedAccessToken: accessTokens[name] }) });
       check(`released-reader-${name}`, Object.values(selected).every(value => value === true || value === null));
       if (accessTokens[name]) check(`coupled-profile-state-${name}`, await readFile(join(gemini, 'profile-sentinel'), 'utf8') === name);
@@ -194,7 +201,7 @@ export async function probeGemini({ root, packageRoot, version, aiswBinary, exec
     }
     return { tool: 'gemini', version, coverage: 'offline-credential-configuration-with-released-readers',
       nativeStore: 'not-tested', providerSession: 'not-tested', optionalNativeAddons: 'not-installed',
-      incompatibleFixture, provenance: readers.provenance,
+      incompatibleFixture, isolation: profile?.isolation || 'redirected-home', provenance: readers.provenance,
       status: checks.some(item => item.status !== 'passed') ? 'failed' : 'passed', checks };
   } finally { await readers.dispose(); }
 }

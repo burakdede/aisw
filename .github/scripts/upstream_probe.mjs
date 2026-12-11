@@ -2,8 +2,7 @@ import { spawn } from 'node:child_process';
 import { chmod, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-export function isolatedEnvironment(root, bin, systemRoot = process.env.SystemRoot) {
-  const home = join(root, 'home');
+export function isolatedEnvironment(root, bin, systemRoot = process.env.SystemRoot, home = join(root, 'home')) {
   const env = {
     HOME: home, USERPROFILE: home, USER: 'aisw-probe',
     PATH: process.platform === 'win32' ? `${bin};${systemRoot}\\System32` : `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`,

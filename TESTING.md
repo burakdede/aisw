@@ -138,6 +138,19 @@ offline configuration evidence, not paid provider acceptance.
 Optional native npm add-ons were omitted, and encrypted Gemini storage remains
 outside AISW's file-backed auth contract. Windows release builds resolve home
 through the OS known-folder API and ignore AISW's test-only home override.
-The runner currently fails closed there until a disposable OS-profile adapter
-is wired; setting HOME/USERPROFILE alone is insufficient. The full cross-platform
-workflow must run the switching cases before promoting a baseline.
+The Windows adapter therefore requires a GitHub-hosted disposable VM, refuses
+pre-existing provider state and reserves only `.gemini` in the actual OS
+profile. Its ACL permits only the current user, and cleanup verifies a unique
+lease, runner/run identity and ownership marker. This deliberately uses the
+ephemeral VM's real profile; HOME/USERPROFILE alone cannot isolate a release
+binary. The adapter's Windows execution must pass before claiming support.
+
+The opt-in `gemini_file_probe=true` input on `credential-store-canary.yml`
+builds the actual release CLI and runs both exact versions on Linux, Intel
+macOS and Windows. `codex_probe_os` can focus one OS; `incompatible_fixture=true`
+must produce a failed job with the three initial API-selection failures in its
+sanitized JSON. The experiment retains reports for 90 days. Linux uses mount
+and network namespaces, macOS denies networking and real-home access, and
+Windows uses executable firewall rules plus a positive/negative network
+control. This opt-in experiment does not yet replace the full daily/reusable
+release gate, architecture matrix or drift reporter required by #293.

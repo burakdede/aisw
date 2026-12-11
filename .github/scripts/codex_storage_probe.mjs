@@ -300,11 +300,11 @@ export async function nativeInteropCandidate({ root, binary, testBinary, execute
       diagnostic: failureDiagnostic(result, root, ['sk-aaaaaaa-synthetic-aaaaaaaa', 'sk-bbbbbbb-synthetic-bbbbbbbb']) } : {}) };
 }
 
-async function controls(root, execute) {
+export async function verifyProbeControls(root, execute, { native = true } = {}) {
   const testRoot = join(root, 'controls');
   await mkdir(join(testRoot, 'home'), { recursive: true, mode: 0o700 });
   await mkdir(join(testRoot, 'tmp'), { recursive: true, mode: 0o700 });
-  const env = nativeEnvironment(testRoot, join(root, 'bin'), process.env);
+  const env = native ? nativeEnvironment(testRoot, join(root, 'bin'), process.env) : isolatedEnvironment(testRoot, join(root, 'bin'));
   const options = { env, cwd: env.HOME, timeoutMs: 10_000 };
   const node = join(root, 'bin', process.platform === 'win32' ? 'control-node.exe' : 'control-node');
   const script = 'const net=require("node:net");const s=net.connect({host:process.argv[1],port:Number(process.argv[2])});s.on("connect",()=>{s.destroy();process.exit(0)});s.on("error",()=>process.exit(3));setTimeout(()=>process.exit(4),3000)';
@@ -338,7 +338,7 @@ async function controls(root, execute) {
     const result = await execute(node, ['-e', 'try{require("node:fs").readFileSync(process.argv[1]);process.exit(0)}catch{process.exit(3)}', sentinel], options);
     if (result.code !== 3) throw new Error('Real-home isolation control failed');
   }
-  if (process.platform === 'darwin') {
+  if (process.platform === 'darwin' && native) {
     await prepareMacKeychainHome(root, options, execute);
     const keychain = join(root, 'native.keychain-db');
     const entry = ['-s', 'aisw-codex-probe-control', '-a', 'synthetic-control'];
@@ -359,7 +359,7 @@ async function probe(root) {
   const execute = offlineExecutor(root);
   const base = { platform: process.platform, arch: process.arch, commit: process.env.GITHUB_SHA,
     timestamp: new Date().toISOString(), runUrl: `https://github.com/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}` };
-  try { await controls(root, execute); }
+  try { await verifyProbeControls(root, execute); }
   catch (error) {
     const report = { ...base, status: 'failed', reason: 'isolation-control-failure', diagnostic: error.diagnostic, reports: [] };
     await writeFile(join(root, 'reports/storage.json'), JSON.stringify(report, null, 2));
