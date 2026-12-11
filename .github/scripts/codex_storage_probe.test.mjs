@@ -38,6 +38,7 @@ test('interop orchestration invokes one exact test with isolated environment and
         } });
       assert.equal(report.status, outcome === 'success' ? 'passed' : 'failed');
       assert.equal(report.initialOwnership, 'upstream-created-entry');
+      assert.equal(report.nativeReader, 'existing-system-keyring');
       if (outcome === 'failure') assert.equal(report.reason, 'AISW native read failed');
       if (outcome === 'no-tests') assert.equal(report.reason, 'native-interop-test-not-executed');
       if (outcome === 'timeout') {
@@ -69,6 +70,8 @@ test('owned-entry experiment is explicit and distinct from upstream-created cred
         return { code: 0, stdout: 'test auth::codex::native_store_canary::native_store_interoperability_probe ... ok\ntest result: ok. 1 passed;', stderr: '' };
       } });
     assert.equal(report.initialOwnership, 'aisw-initialized-owned-entry');
+    assert.equal(report.nativeReader, 'prototype-direct-native-api');
+    assert.equal(report.applicationTrust, 'aisw-and-codex-only');
     assert.equal(report.status, 'passed');
   } finally { await rm(root, { force: true, recursive: true }); }
 });

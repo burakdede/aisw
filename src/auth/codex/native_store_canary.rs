@@ -1,3 +1,18 @@
+#[cfg(target_os = "macos")]
+fn read_owned_native(service: &str, account: &str) -> Option<Vec<u8>> {
+    use security_framework::os::macos::keychain::SecKeychain;
+    let enabled = SecKeychain::user_interaction_allowed().expect("native UI state unavailable");
+    let _guard = enabled
+        .then(SecKeychain::disable_user_interaction)
+        .transpose()
+        .expect("native UI control failed");
+    match keyring::Entry::new(service, account).and_then(|entry| entry.get_password()) {
+        Ok(value) => Some(value.into_bytes()),
+        Err(keyring::Error::NoEntry) => None,
+        Err(_) => panic!("owned native API read failed"),
+    }
+}
+
 #[test]
 #[ignore = "requires the opt-in disposable hosted-runner storage experiment"]
 fn native_store_interoperability_probe() {
@@ -71,7 +86,13 @@ fn native_store_interoperability_probe() {
     let stage = |name: &str| {
         std::fs::write(root.join("interop-stage"), name).expect("could not record probe stage");
     };
+    #[cfg(target_os = "macos")]
+    let owned_runtime = std::env::var("AISW_CODEX_PREAUTHORIZE_OWNED_ENTRY").as_deref() == Ok("1");
     let read = || {
+        #[cfg(target_os = "macos")]
+        if owned_runtime {
+            return read_owned_native(service, &account);
+        }
         super::super::system_keyring::read_generic_password(service, Some(&account))
             .expect("AISW native read failed")
     };
@@ -134,16 +155,20 @@ fn native_store_interoperability_probe() {
     let key_a = "sk-aaaaaaa-synthetic-aaaaaaaa";
     let key_b = "sk-bbbbbbb-synthetic-bbbbbbbb";
     #[cfg(target_os = "macos")]
-    if std::env::var("AISW_CODEX_PREAUTHORIZE_OWNED_ENTRY").as_deref() == Ok("1") {
+    if owned_runtime {
         stage("initialize-owned-entry");
         let current = std::env::current_exe().unwrap();
         let mut command = Command::new("/usr/bin/security");
-        command.args(["add-generic-password", "-s", service, "-a", &account]);
-        for app in [
-            current.as_path(),
-            binary.as_path(),
-            std::path::Path::new("/usr/bin/security"),
-        ] {
+        command.args([
+            "add-generic-password",
+            "-s",
+            service,
+            "-a",
+            &account,
+            "-T",
+            "",
+        ]);
+        for app in [current.as_path(), binary.as_path()] {
             command.arg("-T").arg(app);
         }
         let mut child = command

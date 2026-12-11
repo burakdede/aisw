@@ -50,13 +50,19 @@ provider session.
 
 The separate `codex_owned_runtime_probe=true` input, with
 `codex_probe_os=macos-15-intel`, initializes an absent, disposable scoped
-entry with trust limited to the exact Codex/test executables and the system
-security helper. It then runs the same native transport round trip, including
+entry with creator-default trust removed and trust limited to the exact
+Codex/test executables. Its test-only direct native reader disables UI and
+restores the previous state; the system security helper is not trusted.
+It then runs the native transport round trip, including
 upstream replacements and AISW corruption/restore. Reports distinguish
 `aisw-initialized-owned-entry` from `upstream-created-entry`. Synthetic content
 goes over stdin; no update/allow-all option is used. This test-only experiment
 does not alter production storage or existing Keychain access lists and does
 not establish native import support.
+Reports label `prototype-direct-native-api` separately from the unchanged
+production reader. The earlier successful prototype at commit `5206940`
+used the existing reader and trusted the system helper as well; its result
+does not prove the smaller trust boundary.
 
 The transport experiment also pairs the two acquired versions against one
 native entry: the other binary must read A, replace it with B that the first

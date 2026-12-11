@@ -293,7 +293,7 @@ export async function nativeInteropCandidate({ root, binary, upgradeBinary, test
     if (error.code === 'ENOENT') return undefined; throw error;
   }) : undefined;
   const passed = result.code === 0 && executed && (!upgradeBinary || upgradeMarker === 'passed');
-  const stages = ['owned native entry initialization could not start', 'owned native entry initialization failed',
+  const stages = ['owned native API read failed', 'owned native entry initialization could not start', 'owned native entry initialization failed',
     'hosted runner required', 'disposable hosted runner required', 'native-store opt-in required',
     'AISW native read failed', 'AISW could not see Codex native entry A', 'AISW could not see native entry B',
     'AISW read stale native auth after Codex replacement', 'AISW could not replace the owned native entry',
@@ -307,7 +307,10 @@ export async function nativeInteropCandidate({ root, binary, upgradeBinary, test
       || (result.code === 0 ? (executed && upgradeBinary ? 'native-upgrade-not-executed' : 'native-interop-test-not-executed') : 'native-interop-failed') : undefined;
   return { store: 'aisw-native-transport', status: reason ? 'failed' : 'passed',
     initialOwnership: ownedEntryInitialization ? 'aisw-initialized-owned-entry' : 'upstream-created-entry',
-    coverage: 'actual-aisw-native-snapshot-restore', providerSession: 'not-tested', lastStage, nativeReadControl,
+    nativeReader: ownedEntryInitialization ? 'prototype-direct-native-api' : 'existing-system-keyring',
+    applicationTrust: ownedEntryInitialization ? 'aisw-and-codex-only' : undefined,
+    coverage: ownedEntryInitialization ? 'prototype-native-api-snapshot-restore' : 'actual-aisw-native-snapshot-restore',
+    providerSession: 'not-tested', lastStage, nativeReadControl,
     providerUpgrade: upgradeBinary ? (upgradeMarker === 'passed' ? 'passed' : 'failed') : 'not-tested',
     checks: [{ name: 'native-round-trip', status: passed ? 'passed' : 'failed' },
       { name: 'no-runtime-plaintext', status: plaintext ? 'failed' : 'passed' },
