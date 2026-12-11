@@ -23,10 +23,14 @@ export async function extractExecutable(archive, destination, member, { maxBytes
     child.on('close', code => code === 0 ? resolve() : reject(new Error('Executable extraction failed')));
   });
   let size = 0;
+  let sizeError;
   const transfer = pipeline(child.stdout, new Transform({
     transform(chunk, encoding, callback) {
       size += chunk.length;
-      callback(size > maxBytes ? new Error('Extracted executable exceeds the allowed size') : null, chunk);
+      if (size > maxBytes) {
+        sizeError = new Error('Extracted executable exceeds the allowed size');
+        callback(sizeError);
+      } else callback(null, chunk);
     },
   }), createWriteStream(staging, { flags: 'wx', mode: 0o700 }));
   try {
@@ -35,7 +39,7 @@ export async function extractExecutable(archive, destination, member, { maxBytes
   } catch (error) {
     child.kill('SIGKILL');
     await Promise.allSettled([completion, transfer]);
-    throw error;
+    throw sizeError || error;
   } finally {
     clearTimeout(timer);
     await rm(staging, { force: true });
