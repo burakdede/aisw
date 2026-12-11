@@ -104,6 +104,10 @@ The hook installs two sets of wrappers in your shell.
 
 The `aisw` shell function intercepts `aisw use ...` and `aisw context use ...`:
 
+Explicit `--emit-env`, `--json` and `--progress-json` calls pass directly to the
+binary. The hook preserves their output and exit status without evaluating it.
+For ordinary interactive switching, it:
+
 1. Runs the command with `--emit-env` to calculate the selected state and print shell exports to stdout.
 2. Evals those exports so `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, and `GEMINI_API_KEY` are set immediately in the current session.
 3. Runs the command again so credentials are applied to the root the agent will read, then passes all other subcommands through to the binary unchanged.

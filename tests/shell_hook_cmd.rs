@@ -691,3 +691,71 @@ fn shell_hook_fish_preserves_conflicting_claude_credentials() {
 fn shell_hook_pwsh_preserves_conflicting_claude_credentials() {
     assert_claude_conflict_preserves_shell("pwsh");
 }
+
+fn assert_explicit_hook_output(shell: &str) {
+    for (mode, expected_status) in [("--emit-env", 0), ("--json", 0), ("--progress-json", 2)] {
+        let env = TestEnv::new();
+        add_codex_profile(&env, "work", VALID_CODEX_KEY);
+        let hook = env.dir.path().join("hook");
+        fs::write(&hook, hook_output(shell)).unwrap();
+        let destination = env.dir.path().join("output");
+        let script = match shell {
+            "fish" => format!(
+                "source '{}'\nset -gx CODEX_HOME '{}'\naisw use codex work {mode} > '{}'\nset result $status\nprintf 'result=%s\\nparent=%s\\n' $result $CODEX_HOME\n",
+                hook.display(), env.fake_home.join("original").display(), destination.display()
+            ),
+            "pwsh" => format!(
+                "Get-Content -Raw '{}' | Invoke-Expression\n$env:CODEX_HOME = '{}'\naisw use codex work {mode} | Set-Content '{}'\n$result = $LASTEXITCODE\nWrite-Output \"result=$result\"\nWrite-Output \"parent=$env:CODEX_HOME\"\n",
+                hook.display(), env.fake_home.join("original").display(), destination.display()
+            ),
+            _ => format!(
+                ". '{}'\nexport CODEX_HOME='{}'\naisw use codex work {mode} > '{}'\nresult=$?\nprintf 'result=%s\\nparent=%s\\n' \"$result\" \"$CODEX_HOME\"\n",
+                hook.display(), env.fake_home.join("original").display(), destination.display()
+            ),
+        };
+        let Some(output) = env.run_shell_script(shell, &script) else {
+            assert!(
+                !cfg!(windows) || shell != "pwsh",
+                "Windows requires PowerShell"
+            );
+            continue;
+        };
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stdout.contains(&format!("result={expected_status}")),
+            "{shell}/{mode}: {stdout}\n{stderr}"
+        );
+        assert!(stdout.contains(&format!(
+            "parent={}",
+            env.fake_home.join("original").display()
+        )));
+        let emitted = fs::read_to_string(destination).unwrap();
+        if mode != "--emit-env" {
+            let json: serde_json::Value = serde_json::from_str(&emitted).unwrap();
+            assert_eq!(json["ok"], expected_status == 0);
+        } else {
+            assert!(emitted.contains("CODEX_HOME"), "{shell}: {emitted}");
+        }
+    }
+}
+
+#[test]
+fn shell_hook_bash_preserves_explicit_output() {
+    assert_explicit_hook_output("bash");
+}
+
+#[test]
+fn shell_hook_zsh_preserves_explicit_output() {
+    assert_explicit_hook_output("zsh");
+}
+
+#[test]
+fn shell_hook_fish_preserves_explicit_output() {
+    assert_explicit_hook_output("fish");
+}
+
+#[test]
+fn shell_hook_pwsh_preserves_explicit_output() {
+    assert_explicit_hook_output("pwsh");
+}

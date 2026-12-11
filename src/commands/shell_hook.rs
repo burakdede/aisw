@@ -35,6 +35,12 @@ __aisw_install_prompt_hook() {
   fi
 }
 aisw() {
+  local __aisw_arg
+  for __aisw_arg in \"$@\"; do
+    case \"$__aisw_arg\" in
+      --emit-env|--json|--progress-json) command aisw \"$@\"; return $? ;;
+    esac
+  done
   if [ \"$1\" = \"use\" ] || { [ \"$1\" = \"context\" ] && [ \"$2\" = \"use\" ]; }; then
     local __aisw_env
     __aisw_env=$(command aisw \"$@\" --emit-env) || return $?
@@ -81,6 +87,10 @@ function __aisw_prompt_check --on-variable PWD
 end
 
 function aisw
+  if contains -- --emit-env $argv; or contains -- --json $argv; or contains -- --progress-json $argv
+    command aisw $argv
+    return $status
+  end
   if test \"$argv[1]\" = \"use\"; or begin; test \"$argv[1]\" = \"context\"; and test \"$argv[2]\" = \"use\"; end
     set -l env_script (command aisw $argv --emit-env | string collect)
     set -l result $pipestatus[1]
@@ -163,6 +173,10 @@ function global:prompt {
 function global:aisw {
   param([Parameter(ValueFromRemainingArguments = $true)][string[]]$ArgsRest)
   $aiswBin = __aisw_bin
+  if ($ArgsRest -contains '--emit-env' -or $ArgsRest -contains '--json' -or $ArgsRest -contains '--progress-json') {
+    & $aiswBin @ArgsRest
+    return
+  }
   if ($ArgsRest.Length -gt 0 -and ($ArgsRest[0] -eq 'use' -or ($ArgsRest.Length -gt 1 -and $ArgsRest[0] -eq 'context' -and $ArgsRest[1] -eq 'use'))) {
     $envScript = & $aiswBin @ArgsRest --emit-env | Out-String
     $activationExit = $LASTEXITCODE
