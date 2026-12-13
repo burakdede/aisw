@@ -26,7 +26,7 @@ shell hook and strict mode enabled, `aisw` blocks the launch and shows you how
 to switch to the work accounts this repository expects.
 
 <p align="center">
-  <img src="website/public/demos/aisw-guard-repository.gif" width="520" alt="The guard blocks Claude Code under personal. After aisw context use work, aisw workspace status reports a match." />
+  <img src="website/public/demos/aisw-guard-repository.gif" width="380" alt="The guard blocks Claude Code under personal. After aisw context use work, aisw workspace status reports a match." />
 </p>
 
 ## Install
@@ -74,7 +74,7 @@ aisw list claude
 ```
 
 <p align="center">
-  <img src="website/public/demos/aisw-switch-accounts.gif" width="520" alt="The active Claude Code profile moves from personal to work after aisw use claude work." />
+  <img src="website/public/demos/aisw-switch-accounts.gif" width="380" alt="The active Claude Code profile moves from personal to work after aisw use claude work." />
 </p>
 
 To switch back, run `aisw use claude personal`. Running agents keep their
@@ -108,7 +108,7 @@ aisw status --context
 ```
 
 <p align="center">
-  <img src="website/public/demos/aisw-switch-contexts.gif" width="520" alt="aisw activates the work profiles for all four agents. aisw status --context reports an exact match." />
+  <img src="website/public/demos/aisw-switch-contexts.gif" width="380" alt="aisw activates the work profiles for all four agents. aisw status --context reports an exact match." />
 </p>
 
 ## Guard a repository
