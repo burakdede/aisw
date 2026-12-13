@@ -7,7 +7,7 @@ use crate::types::{StateMode, Tool};
 #[derive(Parser, Debug)]
 #[command(
     name = "aisw",
-    about = "Manage multiple accounts for Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI",
+    about = "Manage multiple accounts for Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI",
     long_about = None,
     version,
     propagate_version = true,

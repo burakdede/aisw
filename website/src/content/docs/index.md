@@ -1,11 +1,11 @@
 ---
 title: aisw documentation
-description: aisw manages named profiles and contexts for Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI. Switch work, personal, and client accounts, then keep the right coding agent profile active per repo.
+description: aisw manages named profiles and contexts for Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI. Switch work, personal, and client accounts, then keep the right coding agent profile active per repo.
 editUrl: https://github.com/burakdede/aisw/edit/main/docs/index.md
 template: splash
 hero:
   title: "aisw"
-  tagline: "Account manager and switcher for Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI. Documentation for v0.3.12."
+  tagline: "Switch accounts for Claude Code, Codex CLI, Antigravity CLI (agy), and Gemini CLI. Documentation for v0.3.12."
   actions:
     - text: Quickstart
       link: /aisw/quickstart/
@@ -24,7 +24,7 @@ head:
   - tag: meta
     attrs:
       name: keywords
-      content: aisw, claude code, codex cli, gemini cli, antigravity cli, account switching, profile manager, credential switching, multiple accounts, work personal accounts, ai coding agent, coding agent account switcher, coding agent profile switch, work personal client profiles, repo account guardrails, anthropic account manager, openai codex account, google gemini cli account, cli tooling, developer tool, aisw documentation, overview
+      content: aisw, claude code, codex cli, antigravity cli, agy, gemini cli, account switching, profile manager, credential switching, multiple accounts, work personal accounts, ai coding agent, coding agent account switcher, coding agent profile switch, work personal client profiles, repo account guardrails, anthropic account manager, openai codex account, google antigravity cli account, cli tooling, developer tool, aisw documentation, overview
   - tag: meta
     attrs:
       property: article:section
@@ -33,12 +33,12 @@ head:
     attrs:
       type: application/ld+json
     content: >-
-      {"@context":"https://schema.org","@graph":[{"@type":"WebPage","name":"aisw documentation","headline":"aisw documentation","description":"aisw manages named profiles and contexts for Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI. Switch work, personal, and client accounts, then keep the right coding agent profile active per repo.","url":"https://burakdede.github.io/aisw/","inLanguage":"en","keywords":"aisw, claude code, codex cli, gemini cli, antigravity cli, account switching, profile manager, credential switching, multiple accounts, work personal accounts, ai coding agent, coding agent account switcher, coding agent profile switch, work personal client profiles, repo account guardrails, anthropic account manager, openai codex account, google gemini cli account, cli tooling, developer tool, aisw documentation, overview","image":"https://burakdede.github.io/aisw/aisw-512.png","isPartOf":{"@type":"WebSite","name":"aisw Documentation","url":"https://burakdede.github.io/aisw/"},"about":{"@type":"SoftwareApplication","name":"aisw","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows","softwareVersion":"0.3.12","url":"https://github.com/burakdede/aisw","image":"https://burakdede.github.io/aisw/aisw-512.png"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentation","item":"https://burakdede.github.io/aisw/"}]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What does aisw actually change when I switch accounts?","acceptedAnswer":{"@type":"Answer","text":"aisw use applies the selected profile into the live config location that Claude Code, Codex CLI, or Gemini CLI already reads. It does not patch the tool binary, install a proxy, or change anything outside the relevant local credential and config files."}},{"@type":"Question","name":"Does aisw send credentials or prompts over the network?","acceptedAnswer":{"@type":"Answer","text":"No. aisw itself does not proxy requests, inspect prompts, or send your credentials to a remote service. It is a local credential and profile switcher."}},{"@type":"Question","name":"Where are profiles stored, and how are they protected?","acceptedAnswer":{"@type":"Answer","text":"Stored profiles live under ~/.aisw/profiles/<tool>/<name>/. Credential files are written with 0600 permissions so only your user can read or write them, and aisw status reports files that are broader than that."}}]}]}
+      {"@context":"https://schema.org","@graph":[{"@type":"WebPage","name":"aisw documentation","headline":"aisw documentation","description":"aisw manages named profiles and contexts for Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI. Switch work, personal, and client accounts, then keep the right coding agent profile active per repo.","url":"https://burakdede.github.io/aisw/","inLanguage":"en","keywords":"aisw, claude code, codex cli, antigravity cli, agy, gemini cli, account switching, profile manager, credential switching, multiple accounts, work personal accounts, ai coding agent, coding agent account switcher, coding agent profile switch, work personal client profiles, repo account guardrails, anthropic account manager, openai codex account, google antigravity cli account, cli tooling, developer tool, aisw documentation, overview","image":"https://burakdede.github.io/aisw/aisw-512.png","isPartOf":{"@type":"WebSite","name":"aisw Documentation","url":"https://burakdede.github.io/aisw/"},"about":{"@type":"SoftwareApplication","name":"aisw","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows","softwareVersion":"0.3.12","url":"https://github.com/burakdede/aisw","image":"https://burakdede.github.io/aisw/aisw-512.png"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentation","item":"https://burakdede.github.io/aisw/"}]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What does aisw actually change when I switch accounts?","acceptedAnswer":{"@type":"Answer","text":"aisw use activates a saved profile for the next agent process. For Antigravity, it checks the credential selected by agy before marking the profile active."}},{"@type":"Question","name":"Does aisw send credentials or prompts over the network?","acceptedAnswer":{"@type":"Answer","text":"No. aisw itself does not proxy requests, inspect prompts, or send your credentials to a remote service. It is a local credential and profile switcher."}},{"@type":"Question","name":"Where are profiles stored, and how are they protected?","acceptedAnswer":{"@type":"Answer","text":"Stored profiles live under ~/.aisw/profiles/<tool>/<name>/. Credential files are written with 0600 permissions so only your user can read or write them, and aisw status reports files that are broader than that."}}]}]}
 ---
 
 Switch coding-agent accounts without copying credential files or logging in again every time.
 
-`aisw` is a local profile and context manager for Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI. Save the accounts you already use, activate one tool or an entire work mode with a single command, and add repo-aware guardrails when the wrong account would be costly.
+`aisw` is a local profile and context manager for Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI. Save the accounts you already use, activate one tool or an entire work mode with a single command, and add repo-aware guardrails when the wrong account would be costly.
 
 It is useful when you:
 
@@ -87,17 +87,17 @@ If you want the guided path, continue with [Quickstart](/aisw/quickstart/). If y
 aisw add claude work --api-key "$ANTHROPIC_API_KEY"
 aisw add claude personal              # launches interactive OAuth
 aisw add codex work --api-key "$OPENAI_API_KEY"
-aisw add gemini work --api-key "$GEMINI_API_KEY"
-aisw add antigravity work             # shared OAuth
+aisw add antigravity work --from-live  # already signed in with agy
 aisw add antigravity api --api-key "$GEMINI_API_KEY"
 
 # Activate a profile
 aisw use claude work
-aisw use --all --profile personal     # switch all tools at once
+aisw use antigravity work
 
-# Save and activate a mixed-name context
-aisw context create acme --claude acme-claude --codex acme-codex --gemini acme-gemini
+# Group existing profiles into a context
+aisw context create acme --claude work --codex work --antigravity work
 aisw context use acme
+agy  # launch Antigravity with the selected account
 
 # Inspect state
 aisw status
@@ -143,7 +143,7 @@ aisw use claude work
 
 See [Adding profiles](/aisw/adding-profiles/) for API keys, OAuth, live imports, and duplicate-account behavior.
 
-### Mixed client setup across Claude, Codex, Gemini, and Antigravity
+### Mixed client setup across Claude, Codex, and Antigravity
 
 Use a context when each tool needs a different profile name:
 
@@ -151,7 +151,6 @@ Use a context when each tool needs a different profile name:
 aisw context create client-acme \
   --claude acme-claude \
   --codex client-a-openai \
-  --gemini gemini-consulting \
   --antigravity acme-agy
 
 aisw context use client-acme

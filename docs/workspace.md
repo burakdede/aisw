@@ -1,13 +1,13 @@
 ---
 title: Workspace guardrails
-description: Bind repos, directories, and git remotes to expected aisw contexts. Get warnings or hard blocks when the wrong account is active before launching claude, codex, gemini, or agy.
+description: Bind repos, directories, and git remotes to expected aisw contexts. Get warnings or hard blocks when the wrong account is active before launching claude, codex, agy, or gemini.
 ---
 
 # Workspace guardrails
 
 Workspace guardrails solve one specific problem: launching an AI coding agent in the wrong repo with the wrong account.
 
-If you work on client repos alongside personal projects, you may have noticed that `claude`, `codex`, `gemini`, and `agy` are always willing to start regardless of which account is currently active. Nothing stops you from opening a client repo and accidentally running it under your personal key - or vice versa.
+If you work on client repos alongside personal projects, you may have noticed that `claude`, `codex`, `agy`, and `gemini` are always willing to start regardless of which account is currently active. Nothing stops you from opening a client repo and accidentally running it under your personal key - or vice versa.
 
 The workspace feature lets you bind a repo or directory to an expected `aisw` context. The shell hook then checks that binding before each agent launch and either warns you or blocks the launch entirely.
 
@@ -44,13 +44,13 @@ Workspace guardrails work on top of existing contexts. Create a context for each
 aisw context create client-acme \
   --claude acme-claude \
   --codex acme-codex \
-  --gemini acme-gemini
+  --antigravity acme-agy
 
 # Personal projects using personal accounts
 aisw context create personal \
   --claude personal-claude \
   --codex personal-codex \
-  --gemini personal-gemini
+  --antigravity personal-agy
 ```
 
 ### Step 2: Install the shell hook
@@ -112,12 +112,12 @@ aisw workspace guard --mode strict
 
 ## How it works in practice
 
-Once the shell hook is active and a binding is set, the `claude`, `codex`, `gemini`, and `agy` commands in your shell become wrapper functions. Each time you run one of them, the hook calls `aisw workspace check` first.
+Once the shell hook is active and a binding is set, the `claude`, `codex`, `agy`, and `gemini` commands in your shell become wrapper functions. Each time you run one of them, the hook calls `aisw workspace check` first.
 
 With `warn` mode, in a mismatched repo you see:
 
 ```
-Workspace guard warning: expected context 'client-acme', current state 'personal-claude, personal-codex, personal-gemini' (mismatch). Run 'aisw context use client-acme' before launching claude.
+Workspace guard warning: expected context 'client-acme', current state 'personal-claude, personal-codex, personal-agy' (mismatch). Run 'aisw context use client-acme' before launching claude.
 ```
 
 The agent still launches. You can proceed if the mismatch is intentional.
@@ -127,7 +127,7 @@ With `strict` mode:
 ```
 Error: workspace guard refused to launch claude.
   Expected context: 'client-acme'
-  Current state: 'personal-claude, personal-codex, personal-gemini'
+  Current state: 'personal-claude, personal-codex, personal-agy'
   Status: mismatch
   Run 'aisw context use client-acme'.
 ```
@@ -227,7 +227,7 @@ Workspace
   Workspace:      /Users/alice/clients/acme-api
   Repo root:      /Users/alice/clients/acme-api
   Expected:       client-acme
-  Active:         claude acme-claude, codex acme-codex, gemini acme-gemini
+  Active:         claude acme-claude, codex acme-codex, antigravity acme-agy
   Active context: client-acme
   Status:         match
   Matched rule:   repo_local:/Users/alice/clients/acme-api/.git/info/aisw.json
@@ -245,7 +245,7 @@ JSON output:
   "active_profiles": {
     "claude": "acme-claude",
     "codex": "acme-codex",
-    "gemini": "acme-gemini"
+    "antigravity": "acme-agy"
   },
   "status": "match",
   "recommended_command": null
@@ -297,8 +297,8 @@ aisw workspace guard --mode strict  # block launch on mismatch
 
 ```sh
 # Create one context per work mode
-aisw context create acme --claude acme-claude --codex acme-codex --gemini acme-gemini
-aisw context create personal --claude personal-claude --codex personal-codex --gemini personal-gemini
+aisw context create acme --claude acme-claude --codex acme-codex --antigravity acme-agy
+aisw context create personal --claude personal-claude --codex personal-codex --antigravity personal-agy
 
 # Bind each client repo locally
 cd ~/clients/acme-api && aisw workspace bind . --context acme

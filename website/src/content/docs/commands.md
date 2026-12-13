@@ -10,7 +10,7 @@ head:
   - tag: meta
     attrs:
       name: keywords
-      content: aisw, claude code, codex cli, gemini cli, antigravity cli, account switching, profile manager, credential switching, multiple accounts, work personal accounts, ai coding agent, coding agent account switcher, coding agent profile switch, work personal client profiles, repo account guardrails, anthropic account manager, openai codex account, google gemini cli account, cli tooling, developer tool, commands, reference
+      content: aisw, claude code, codex cli, antigravity cli, agy, gemini cli, account switching, profile manager, credential switching, multiple accounts, work personal accounts, ai coding agent, coding agent account switcher, coding agent profile switch, work personal client profiles, repo account guardrails, anthropic account manager, openai codex account, google antigravity cli account, cli tooling, developer tool, commands, reference
   - tag: meta
     attrs:
       property: article:section
@@ -19,7 +19,7 @@ head:
     attrs:
       type: application/ld+json
     content: >-
-      {"@context":"https://schema.org","@graph":[{"@type":"TechArticle","name":"Commands","headline":"Commands","description":"Complete syntax and flag reference for all aisw commands  -  add, use, context, workspace, list, status, remove, rename, backup, init, uninstall, shell-hook, and doctor.","url":"https://burakdede.github.io/aisw/commands/","inLanguage":"en","keywords":"aisw, claude code, codex cli, gemini cli, antigravity cli, account switching, profile manager, credential switching, multiple accounts, work personal accounts, ai coding agent, coding agent account switcher, coding agent profile switch, work personal client profiles, repo account guardrails, anthropic account manager, openai codex account, google gemini cli account, cli tooling, developer tool, commands, reference","image":"https://burakdede.github.io/aisw/aisw-512.png","isPartOf":{"@type":"WebSite","name":"aisw Documentation","url":"https://burakdede.github.io/aisw/"},"about":{"@type":"SoftwareApplication","name":"aisw","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows","softwareVersion":"0.3.12","url":"https://github.com/burakdede/aisw","image":"https://burakdede.github.io/aisw/aisw-512.png"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentation","item":"https://burakdede.github.io/aisw/"},{"@type":"ListItem","position":2,"name":"Commands","item":"https://burakdede.github.io/aisw/commands/"}]}]}
+      {"@context":"https://schema.org","@graph":[{"@type":"TechArticle","name":"Commands","headline":"Commands","description":"Complete syntax and flag reference for all aisw commands  -  add, use, context, workspace, list, status, remove, rename, backup, init, uninstall, shell-hook, and doctor.","url":"https://burakdede.github.io/aisw/commands/","inLanguage":"en","keywords":"aisw, claude code, codex cli, antigravity cli, agy, gemini cli, account switching, profile manager, credential switching, multiple accounts, work personal accounts, ai coding agent, coding agent account switcher, coding agent profile switch, work personal client profiles, repo account guardrails, anthropic account manager, openai codex account, google antigravity cli account, cli tooling, developer tool, commands, reference","image":"https://burakdede.github.io/aisw/aisw-512.png","isPartOf":{"@type":"WebSite","name":"aisw Documentation","url":"https://burakdede.github.io/aisw/"},"about":{"@type":"SoftwareApplication","name":"aisw","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows","softwareVersion":"0.3.12","url":"https://github.com/burakdede/aisw","image":"https://burakdede.github.io/aisw/aisw-512.png"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentation","item":"https://burakdede.github.io/aisw/"},{"@type":"ListItem","position":2,"name":"Commands","item":"https://burakdede.github.io/aisw/commands/"}]}]}
 ---
 
 ## Global flags
@@ -147,21 +147,22 @@ Notes:
 - `add` refuses to store the same account twice. For OAuth it compares the resolved account identity; for API keys it compares the key itself. The error names the existing profile, so re-running `add` with a key you already stored fails rather than creating a second name for it.
 - `--credential-backend` affects the managed `aisw` profile only. It does not force the upstream CLI's live auth backend.
 - Gemini supports only `file`. Claude, Codex, and Antigravity support `file` and `system-keyring`. Stored config and status output use `system_keyring`.
-- Antigravity supports shared OAuth keyring profiles and Gemini API-key profiles. API-key profiles use `GEMINI_API_KEY`; use `aisw use antigravity <name> --emit-env` (or the shell hook), and aisw selects `modelProvider: gemini` in Antigravity's settings.
+- Antigravity supports shared OAuth and API keys. API-key profiles use `GEMINI_API_KEY`; use `aisw use antigravity <name> --emit-env` (or the shell hook), and aisw selects `modelProvider: gemini` in Antigravity's settings.
 - API keys must be a single line. A key containing a newline or other control character is rejected  -  usually a stray newline from copy/paste or from piping a file into `--api-key`.
 
 Live credential locations by tool:
 - Claude: `~/.claude/.credentials.json` or the macOS Keychain
 - Codex: `~/.codex/auth.json` or the OS keyring
 - Gemini: `~/.gemini/.env` (API key) or OAuth files in `~/.gemini/`
-- Antigravity: OAuth uses the live OS keyring plus config/state under `~/.gemini/antigravity-cli/` and `~/.gemini/config/`; API-key profiles use `GEMINI_API_KEY` plus `modelProvider: gemini` in `~/.gemini/antigravity-cli/settings.json`.
+- Antigravity: OAuth uses the [active keyring entry or its token file](supported-tools.md#antigravity-cli); API-key profiles use `GEMINI_API_KEY` plus `modelProvider: gemini` in `~/.gemini/antigravity-cli/settings.json`.
 
 ```sh
 aisw add claude work --api-key "$ANTHROPIC_API_KEY"
 printf '%s' "$ANTHROPIC_API_KEY" | aisw add claude work --api-key-stdin --json
 aisw add codex ci --from-env
 aisw add claude personal --progress-json
-aisw add gemini personal --label "Personal account" --set-active
+aisw add antigravity work --from-live
+aisw add antigravity personal --label "Personal account" --set-active
 aisw add claude work --from-live
 aisw add codex work --from-live --yes
 ```
@@ -282,8 +283,8 @@ aisw context set <name> [--claude <profile>] [--codex <profile>] [--gemini <prof
 Update one or more mappings without disturbing the others.
 
 ```sh
-aisw context set acme --gemini acme-gemini
-aisw context set acme --gemini acme-gemini --json
+aisw context set acme --antigravity acme-agy
+aisw context set acme --antigravity acme-agy --json
 ```
 
 ### `aisw context unset`
@@ -329,7 +330,7 @@ aisw context rename acme client-acme --json
 
 ## `aisw workspace`
 
-Bind repos, directories, and git remotes to expected `aisw` contexts. The shell hook checks these bindings before launching `claude`, `codex`, `gemini`, or `agy`, warning or blocking when the active context does not match.
+Bind repos, directories, and git remotes to expected `aisw` contexts. The shell hook checks these bindings before launching `claude`, `codex`, `agy`, or `gemini`, warning or blocking when the active context does not match.
 
 See [Workspace guardrails](/aisw/workspace/) for a full explanation of the feature, setup steps, and common patterns.
 
@@ -644,7 +645,7 @@ aisw shell-hook pwsh >> $PROFILE
 
 The hook does two things:
 1. Wraps `aisw use` and `aisw context use` so environment variable exports are applied into the current shell session automatically.
-2. Wraps `claude`, `codex`, `gemini`, and `agy` to run `aisw workspace check` before each launch, enforcing any configured workspace guardrails.
+2. Wraps `claude`, `codex`, `agy`, and `gemini` to run `aisw workspace check` before each launch, enforcing any configured workspace guardrails.
 
 See [Shell integration](/aisw/shell-integration/) for details and completion setup.
 

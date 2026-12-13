@@ -338,7 +338,7 @@ The same guidance applies to live-switch lock timeouts: wait for the active swit
 
 ## Workspace guard blocked an agent launch
 
-**Symptom:** Running `claude`, `codex`, `gemini`, or `agy` fails with "workspace guard refused to launch".
+**Symptom:** Running `claude`, `codex`, `agy`, or `gemini` fails with "workspace guard refused to launch".
 
 **Cause:** The shell hook is active, the current directory has a workspace binding, and the active context does not match the expected one.
 

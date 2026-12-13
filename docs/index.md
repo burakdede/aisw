@@ -1,13 +1,13 @@
 ---
 title: aisw  -  AI coding agent account manager
-description: aisw manages named profiles for Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI. Switch between multiple work, personal, and client accounts with one command. Supports macOS, Linux, and Windows.
+description: aisw manages named profiles for Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI. Switch between multiple work, personal, and client accounts with one command. Supports macOS, Linux, and Windows.
 ---
 
 # aisw
 
 Switch coding-agent accounts without copying credential files or logging in again every time.
 
-`aisw` is a local profile and context manager for Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI. Save the accounts you already use, activate one tool or an entire work mode with a single command, and add repo-aware guardrails when the wrong account would be costly.
+`aisw` is a local profile and context manager for Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI. Save the accounts you already use, activate one tool or an entire work mode with a single command, and add repo-aware guardrails when the wrong account would be costly.
 
 It is useful when you:
 
@@ -56,17 +56,17 @@ If you want the guided path, continue with [Quickstart](quickstart.md). If you a
 aisw add claude work --api-key "$ANTHROPIC_API_KEY"
 aisw add claude personal              # launches interactive OAuth
 aisw add codex work --api-key "$OPENAI_API_KEY"
-aisw add gemini work --api-key "$GEMINI_API_KEY"
-aisw add antigravity work             # shared OAuth
+aisw add antigravity work --from-live  # already signed in with agy
 aisw add antigravity api --api-key "$GEMINI_API_KEY"
 
 # Activate a profile
 aisw use claude work
-aisw use --all --profile personal     # switch all tools at once
+aisw use antigravity work
 
-# Save and activate a mixed-name context
-aisw context create acme --claude acme-claude --codex acme-codex --gemini acme-gemini
+# Group existing profiles into a context
+aisw context create acme --claude work --codex work --antigravity work
 aisw context use acme
+agy  # launch Antigravity with the selected account
 
 # Inspect state
 aisw status
@@ -112,7 +112,7 @@ aisw use claude work
 
 See [Adding profiles](adding-profiles.md) for API keys, OAuth, live imports, and duplicate-account behavior.
 
-### Mixed client setup across Claude, Codex, Gemini, and Antigravity
+### Mixed client setup across Claude, Codex, and Antigravity
 
 Use a context when each tool needs a different profile name:
 
@@ -120,7 +120,6 @@ Use a context when each tool needs a different profile name:
 aisw context create client-acme \
   --claude acme-claude \
   --codex client-a-openai \
-  --gemini gemini-consulting \
   --antigravity acme-agy
 
 aisw context use client-acme

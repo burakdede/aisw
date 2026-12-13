@@ -1,6 +1,6 @@
 ---
 title: Common switching situations
-description: Practical aisw workflows for switching Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI accounts across work, personal, client, and repo-based setups.
+description: Practical aisw workflows for switching Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI accounts across work, personal, client, and repo-based setups.
 ---
 
 # Common switching situations
@@ -9,7 +9,7 @@ Most people do not go looking for a "profile manager." They go looking for a fix
 
 - "How do I switch between two Claude Code accounts?"
 - "How do I keep a client Codex account separate from my personal one?"
-- "How do I stop launching the wrong Gemini or Claude account in the wrong repo?"
+- "How do I stop launching the wrong Antigravity or Claude account in the wrong repo?"
 
 This page is the shortest path from those problems to the `aisw` feature that actually solves them.
 
@@ -35,7 +35,7 @@ What this solves:
 - You stop wondering which account is currently active.
 - You get a named switch instead of a one-off shell trick you need to remember later.
 
-The same pattern works for Codex CLI and Gemini CLI.
+The same pattern works for Codex CLI and Antigravity CLI.
 
 For authentication-source details and the difference between direct login and live import, see [Adding profiles](adding-profiles.md).
 
@@ -46,7 +46,7 @@ Sometimes the simple case is real: every tool should use the same named account 
 ```sh
 aisw add claude work --api-key "$ANTHROPIC_API_KEY"
 aisw add codex work --api-key "$OPENAI_API_KEY"
-aisw add gemini work --api-key "$GEMINI_API_KEY"
+aisw add antigravity work --from-env
 
 aisw use --all --profile work
 ```
@@ -59,7 +59,7 @@ Real setups often do not line up neatly. A client workspace might use:
 
 - `acme-claude`
 - `client-a-openai`
-- `gemini-consulting`
+- `agy-consulting`
 
 That is where contexts matter:
 
@@ -67,7 +67,7 @@ That is where contexts matter:
 aisw context create client-acme \
   --claude acme-claude \
   --codex client-a-openai \
-  --gemini gemini-consulting
+  --antigravity agy-consulting
 
 aisw context use client-acme
 ```
@@ -83,7 +83,7 @@ Sometimes the account you want is already logged in. You do not need to re-authe
 ```sh
 aisw add claude work --from-live
 aisw add codex consulting --from-live
-aisw add gemini personal --from-live
+aisw add antigravity personal --from-live
 ```
 
 This is especially useful when:
@@ -94,7 +94,7 @@ This is especially useful when:
 
 For Codex ChatGPT-managed auth, `--from-live` is bootstrap-only. After import, re-login directly inside the isolated profile if you want a durable profile that survives future upstream refreshes cleanly.
 
-For Gemini, this pattern applies to supported enterprise/API-key/Vertex AI auth modes currently live on the machine. Gemini CLI stopped serving Google AI Pro, Ultra, and free-tier individual accounts on June 18, 2026; those users should migrate to Antigravity. Enterprise setups may require `GOOGLE_CLOUD_PROJECT`, and non-interactive/headless use should rely on `GEMINI_API_KEY` or Vertex AI. See the [upstream announcement](https://github.com/google-gemini/gemini-cli/discussions/28017).
+For Antigravity, use `--from-live` for the OAuth account selected by `agy`. To save an API key from `GEMINI_API_KEY`, use `aisw add antigravity personal --from-env` instead.
 
 ## GUI-safe and automation-safe secret entry
 
@@ -130,7 +130,7 @@ aisw workspace bind . --context client-acme
 aisw workspace guard --mode strict
 ```
 
-With the shell hook installed, `aisw` checks the expected context before `claude`, `codex`, `gemini`, or `agy` launches. That makes workspace guardrails the answer to searches like:
+With the shell hook installed, `aisw` checks the expected context before `claude`, `codex`, `agy`, or `gemini` launches. That makes workspace guardrails the answer to searches like:
 
 - "coding agent account switch per repo"
 - "prevent wrong Claude account in client repository"
@@ -158,7 +158,7 @@ For scripts and GUI integrations, pair these checks with the stable JSON and exi
 Use a profile when:
 
 - One tool needs more than one account.
-- You want to switch Claude Code, Codex CLI, or Gemini CLI individually.
+- You want to switch Claude Code, Codex CLI, or Antigravity CLI individually.
 - The main question is "which account should this one tool use?"
 
 Use a context when:

@@ -1,6 +1,6 @@
 ---
 title: Supported tools
-description: Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI support matrix  -  auth methods, credential locations, OS keyring support, and state mode behavior per platform.
+description: Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI support matrix  -  auth methods, credential locations, OS keyring support, and state mode behavior per platform.
 ---
 
 # Supported tools
@@ -11,8 +11,8 @@ description: Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI support mat
 |---|---|---|---|---|---|
 | <a href="https://claude.com/product/claude-code"><img class="tool-logo" src="https://cdn.simpleicons.org/anthropic/DA7756" alt="" aria-hidden="true"> Claude Code</a> | `claude` | OAuth, API key | Full | Full | Full |
 | Codex CLI | `codex` | OAuth, API key | Full | Full | Full |
-| <a href="https://github.com/google-gemini/gemini-cli"><img class="tool-logo" src="https://cdn.simpleicons.org/googlegemini/8E75B2" alt="" aria-hidden="true"> Gemini CLI</a> | `gemini` | Enterprise auth, Vertex AI, API key | Full* | Full* | Full* |
 | Antigravity CLI | `agy` | OAuth, API key | Full | Full | Full |
+| <a href="https://github.com/google-gemini/gemini-cli"><img class="tool-logo" src="https://cdn.simpleicons.org/googlegemini/8E75B2" alt="" aria-hidden="true"> Gemini CLI</a> | `gemini` | Enterprise auth, Vertex AI, API key | Full* | Full* | Full* |
 
 The colored marks identify the upstream products; the links point to their
 official product or project pages.
@@ -41,8 +41,8 @@ Offline synthetic requests do not certify paid accounts or native-store access.
 |---|---|---|
 | Claude Code | `CLAUDE_CONFIG_DIR` set to profile directory when the install supports profile-owned auth | `CLAUDE_CONFIG_DIR` unset |
 | Codex CLI | `CODEX_HOME` set to profile directory | `CODEX_HOME` unset for API-key profiles only |
+| Antigravity CLI | Not supported | Shared live credentials and provider selection restored transactionally |
 | Gemini CLI | Profile files applied to `~/.gemini/` | Not supported |
-| Antigravity CLI | Not supported | Shared live keyring-backed auth and provider selection restored transactionally |
 
 In `isolated` mode, the tool reads config, history, and extensions from the profile-specific directory. In `shared` mode, the tool reads its standard config directory. Credentials are applied to the live location in both modes; state mode only controls which config directory the tool reads.
 
@@ -52,7 +52,7 @@ For Claude OAuth, isolated mode is intentionally blocked only when Claude is usi
 
 Gemini does not support `shared` mode because its auth state and broader local state (settings, session history, MCP configs) are tightly coupled under `~/.gemini/`. aisw retains the existing file-backed switching model, with Antigravity-owned subtrees excluded.
 
-Antigravity does not currently expose a documented per-profile auth/data root like `CODEX_HOME` or `CLAUDE_CONFIG_DIR`. `aisw` therefore supports Antigravity through shared live switching: it restores the live OS keyring credential and removes `modelProvider` from `~/.gemini/antigravity-cli/settings.json` for OAuth. Other settings and the global config/runtime trees remain shared.
+Antigravity does not currently expose a documented per-profile auth/data root like `CODEX_HOME` or `CLAUDE_CONFIG_DIR`. `aisw` therefore supports Antigravity through shared live switching: it restores the active OAuth credential and removes `modelProvider` from `~/.gemini/antigravity-cli/settings.json` for OAuth. Other settings and the global config/runtime trees remain shared.
 
 ## Credential storage by tool and platform
 
@@ -121,6 +121,16 @@ API key profiles store a `.env` file containing `GEMINI_API_KEY=<key>`. Switchin
 
 ### Antigravity CLI
 
+Use `antigravity` as the tool name in aisw. The executable is `agy`.
+If you are signed in, save that account before adding another one.
+
+```sh
+aisw add antigravity work --from-live
+aisw add antigravity personal
+aisw use antigravity personal
+agy
+```
+
 Antigravity can keep two OAuth sessions on the same machine. Run `aisw` and
 `agy` with the same PATH and `AGY_UNIFIED_LOGIN` setting. An inactive session
 can belong to a different account, so aisw never uses it as a fallback.
@@ -155,8 +165,8 @@ and aisw cannot identify the version, check `agy --version` before retrying.
 | Codex CLI | aisw-managed system-keyring secret | Not imported from native keyring | Supported | Applies the managed credential through Codex file storage |
 | Codex CLI | Native keyring-only or ephemeral session | Not supported | Not imported | No readable `auth.json` to capture |
 | Gemini CLI | File-backed `~/.gemini/` state | Supported | Supported | Gemini-owned file capture and restore; preserves Antigravity subtrees |
-| Gemini CLI | System keyring | Not supported | Not supported | aisw supports file credentials; upstream encrypted credential storage is not imported |
 | Antigravity CLI | File-backed managed profile + live OS keyring apply | Supported | Supported | Stores captured secret in the profile, then restores it into the live keyring on switch |
+| Gemini CLI | System keyring | Not supported | Not supported | aisw supports file credentials; upstream encrypted credential storage is not imported |
 | Antigravity CLI | System keyring-backed managed profile | Supported | Supported | Stores the captured live keyring secret in `aisw`'s managed keyring backend |
 | Antigravity CLI | API-key profile via `GEMINI_API_KEY` | Supported | Supported with `--emit-env` or shell hook | Stores the key using the selected profile backend and selects the Gemini API-key provider |
 

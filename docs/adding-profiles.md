@@ -31,7 +31,7 @@ Adding a profile does not normally change the live account. The exception is `--
 ```sh
 aisw add claude work --api-key "$ANTHROPIC_API_KEY"
 aisw add codex work --api-key "$OPENAI_API_KEY"
-aisw add gemini work --api-key "$GEMINI_API_KEY"
+aisw add antigravity work --api-key "$GEMINI_API_KEY"
 ```
 
 ## From environment variable
@@ -42,10 +42,11 @@ Reads the key from the tool's standard environment variable:
 |---|---|
 | Claude | `ANTHROPIC_API_KEY` |
 | Codex | `OPENAI_API_KEY` |
-| Gemini | `GEMINI_API_KEY` |
+| Antigravity and Gemini CLI | `GEMINI_API_KEY` |
 
 ```sh
 aisw add codex ci --from-env
+aisw add antigravity ci --from-env
 ```
 
 Useful in CI where the key is already exported in the environment.
@@ -57,7 +58,7 @@ Without `--api-key`, `--from-env`, or `--from-live`, `add` launches the tool's n
 ```sh
 aisw add claude personal
 aisw add codex personal
-aisw add gemini personal
+aisw add antigravity personal
 ```
 
 - Claude: spawns `claude auth login`. When the installed Claude build supports profile-scoped auth, `aisw` runs login inside the profile-owned `CLAUDE_CONFIG_DIR`, waits for a non-empty credential payload, and captures account metadata from that directory; otherwise it monitors the live credential file and Keychain for changes and captures the result there.
@@ -81,7 +82,6 @@ Import what the tool is currently using, without launching a browser:
 ```sh
 aisw add claude work --from-live
 aisw add codex work --from-live
-aisw add gemini work --from-live
 aisw add antigravity work --from-live
 ```
 

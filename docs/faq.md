@@ -1,6 +1,6 @@
 ---
 title: Frequently Asked Questions
-description: Direct answers to common questions about switching Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI accounts with aisw.
+description: Direct answers to common questions about switching Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI accounts with aisw.
 ---
 
 # Frequently Asked Questions
@@ -46,22 +46,24 @@ aisw use codex client-a
 
 `aisw add codex <name> --from-live` is a bootstrap import for ChatGPT-managed auth, not the durable multi-profile setup. Shared-mode switching is intentionally blocked for that auth because Codex refreshes the session in place. See [Codex CLI details](supported-tools.md#codex-cli).
 
-## How do I switch between Gemini CLI accounts?
+## How do I switch between Antigravity CLI accounts?
 
-Use profiles for eligible enterprise Gemini sign-ins, API keys, or Vertex AI. Google ended Gemini CLI access for free, Google AI Pro, and Google AI Ultra individual sign-ins on June 18, 2026; use [Antigravity CLI](supported-tools.md#antigravity-cli) for those accounts. See the [official announcement](https://github.com/google-gemini/gemini-cli/discussions/28017).
-
-For two eligible enterprise accounts, save each login separately and activate the profile before launching Gemini CLI:
+Save the OAuth account you already use in `agy`, then sign in to a second account when prompted.
 
 ```sh
-aisw add gemini work
-aisw add gemini client-acme
-aisw use gemini work
-gemini
+aisw add antigravity work --from-live
+aisw add antigravity personal
+aisw use antigravity personal
+agy
 ```
 
-For an API-key profile, set `GEMINI_API_KEY` and run `aisw add gemini work --from-env`. To capture an eligible account already active in Gemini CLI, use `aisw add gemini <name> --from-live`. Start a new Gemini process after switching; see [Adding profiles](adding-profiles.md) and [Gemini CLI details](supported-tools.md#gemini-cli).
+To switch back, run `aisw use antigravity work` and start a fresh `agy` process. See [how aisw selects the active session](supported-tools.md#antigravity-cli).
 
-## How do I use different Claude, Codex, and Gemini accounts for one client?
+## How do I switch between Gemini CLI accounts?
+
+For eligible enterprise accounts, use `aisw add gemini work` and `aisw use gemini work`. [Gemini CLI](supported-tools.md#gemini-cli) also supports API keys and Vertex AI. For free, Google AI Pro and Ultra accounts, use [Antigravity CLI](supported-tools.md#antigravity-cli).
+
+## How do I use different Claude, Codex, and Antigravity accounts for one client?
 
 Create a context that maps the client name to the correct profile for each tool:
 
@@ -69,7 +71,7 @@ Create a context that maps the client name to the correct profile for each tool:
 aisw context create acme \
   --claude acme-claude \
   --codex acme-codex \
-  --gemini acme-gemini
+  --antigravity acme-agy
 
 aisw context use acme
 ```
@@ -85,7 +87,7 @@ aisw workspace bind . --context acme
 aisw workspace guard --mode strict
 ```
 
-With the shell hook installed, `claude`, `codex`, `gemini`, and `agy` are checked before launch. A mismatch blocks the agent and reports `aisw context use acme` as the remediation. See [Workspace guardrails](workspace.md).
+With the shell hook installed, `claude`, `codex`, `agy`, and `gemini` are checked before launch. A mismatch blocks the agent and reports `aisw context use acme` as the remediation. See [Workspace guardrails](workspace.md).
 
 ## Does aisw send credentials or prompts to a server?
 
@@ -104,7 +106,6 @@ Yes. Use `--from-live` to capture the currently active upstream state without la
 ```sh
 aisw add claude work --from-live
 aisw add codex work --from-live
-aisw add gemini work --from-live
 aisw add antigravity work --from-live
 ```
 

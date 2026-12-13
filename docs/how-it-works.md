@@ -1,11 +1,11 @@
 ---
 title: How aisw works
-description: Architecture, design decisions, credential storage model, OS keyring integration, and per-tool implementation details for Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI.
+description: Architecture, design decisions, credential storage model, OS keyring integration, and per-tool implementation details for Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI.
 ---
 
 # How aisw works
 
-This page explains the design decisions behind `aisw`, how credentials are stored and applied, and the per-tool implementation details for Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI.
+This page explains the design decisions behind `aisw`, how credentials are stored and applied, and the per-tool implementation details for Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI.
 
 ## The runtime model
 
@@ -28,7 +28,7 @@ This distinction also explains two common surprises:
 
 `aisw` stores named profiles under `~/.aisw/profiles/<tool>/<name>/`. A profile is a captured snapshot of a tool's credential and auth state. The profile directory contains the credential files specific to that tool  -  nothing else.
 
-Contexts are a higher-level sparse mapping from tool to profile name. They live in `~/.aisw/config.json` alongside the per-tool profile registry and let one saved name activate a mixed set such as `claude -> acme-claude`, `codex -> acme-codex`, `gemini -> acme-gemini`.
+Contexts are a higher-level sparse mapping from tool to profile name. They live in `~/.aisw/config.json` alongside the per-tool profile registry and let one saved name activate a mixed set such as `claude -> acme-claude`, `codex -> acme-codex`, `antigravity -> acme-agy`.
 
 The central registry is `~/.aisw/config.json`, which records which profiles exist, which is active per tool, which contexts exist, and metadata such as auth method and credential backend. Credentials are never stored in `config.json`.
 
@@ -39,7 +39,7 @@ The central registry is `~/.aisw/config.json`, which records which profiles exis
 │   ├── claude/work/          # credential files for this profile
 │   ├── claude/personal/
 │   ├── codex/work/
-│   └── gemini/personal/
+│   └── antigravity/personal/
 └── backups/                  # timestamped snapshots before remove or rename
 ```
 
@@ -53,7 +53,7 @@ Profile activation is transactional. Before writing any live credential file, `a
 
 This matters most when a tool stores state across multiple files (e.g. Claude Code's credentials file plus OAuth account metadata), where a partial write would leave the tool in an inconsistent state.
 
-The same guarantee now applies to context activation across multiple tools. A failed Codex or Gemini apply rolls back any Claude writes that already happened during the same `context use`.
+The same guarantee now applies to context activation across multiple tools. A failed Codex or Antigravity apply rolls back any Claude writes that already happened during the same `context use`.
 
 The activation sequence is:
 
@@ -157,11 +157,11 @@ An API-to-OAuth switch clears the API-key export only while it matches AISW's SH
 
 ### Antigravity CLI
 
-- Live auth: shared OS-native keyring entry documented by upstream behavior
+- Live auth: the [legacy or unified session selected by `agy`](supported-tools.md#antigravity-cli), using its keyring entry or matching token file.
 - Provider selection: `modelProvider` in `~/.gemini/antigravity-cli/settings.json`; other config/runtime files remain shared.
-- `--from-live`: captures the current live keyring-backed session without copying global configuration or runtime files.
-- Interactive OAuth: launches `agy`, captures the resulting live keyring session, and restores the prior live state unless `--set-active` is requested.
-- `use`: restores the managed keyring secret into Antigravity's live keyring entry and selects the account provider. Encoded credentials are decoded separately for account identity and token-refresh preservation; their upstream envelope stays intact.
+- `--from-live`: captures the active OAuth session without copying global configuration or runtime files.
+- Interactive OAuth: launches `agy`, captures the resulting session, and restores the prior live state unless `--set-active` is requested.
+- `use`: applies the credential to the selected session and verifies the effective credential and provider before activation. Encoded credentials are decoded separately for account identity and token-refresh preservation; their upstream envelope stays intact.
 
 **Important Antigravity limitation:** upstream does not currently document an isolated per-profile auth/data root or profile selector. `aisw` therefore supports Antigravity through shared live switching rather than profile-owned isolated auth. This is a product limitation upstream, not `aisw` corruption.
 

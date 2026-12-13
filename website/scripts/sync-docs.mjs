@@ -16,8 +16,9 @@ const docsKeywords = [
   'aisw',
   'Claude Code',
   'Codex CLI',
-  'Gemini CLI',
   'Antigravity CLI',
+  'agy',
+  'Gemini CLI',
   'account switching',
   'profile manager',
   'credential switching',
@@ -30,7 +31,7 @@ const docsKeywords = [
   'repo account guardrails',
   'Anthropic account manager',
   'OpenAI Codex account',
-  'Google Gemini CLI account',
+  'Google Antigravity CLI account',
   'cli tooling',
   'developer tool',
 ];
@@ -40,7 +41,7 @@ const DOCS = [
     source: 'index.md',
     output: 'index.md',
     title: 'aisw documentation',
-    description: 'aisw manages named profiles and contexts for Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI. Switch work, personal, and client accounts, then keep the right coding agent profile active per repo.',
+    description: 'aisw manages named profiles and contexts for Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI. Switch work, personal, and client accounts, then keep the right coding agent profile active per repo.',
     section: 'overview',
     queries: [
       'aisw docs',
@@ -49,7 +50,7 @@ const DOCS = [
       'coding agent profile switch',
       'claude code account manager',
       'codex cli account switcher',
-      'gemini cli account switcher',
+      'antigravity cli account switcher',
       'switch between claude code accounts',
       'multiple claude accounts terminal',
       'manage multiple AI coding agent accounts',
@@ -75,11 +76,11 @@ const DOCS = [
     queries: [
       'switch between two Claude Code accounts',
       'multiple Codex CLI accounts',
-      'Gemini CLI work personal profiles',
+      'Antigravity CLI work personal profiles',
       'coding agent account switch per repo',
       'client-specific ai coding agent accounts',
       'how to keep client and personal coding agent accounts separate',
-      'desktop app account switching for claude code codex gemini',
+      'desktop app account switching for claude code codex agy',
       'verify coding agent account switch worked',
     ],
   },
@@ -87,14 +88,14 @@ const DOCS = [
     source: 'faq.md',
     output: 'faq.md',
     title: 'Frequently Asked Questions',
-    description: 'Direct answers to common questions about switching Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI accounts with aisw.',
+    description: 'Direct answers to common questions about switching Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI accounts with aisw.',
     section: 'overview',
     queries: [
       'aisw FAQ',
       'how to switch between two Claude Code accounts',
       'Claude Code work and personal accounts on one machine',
       'switch Codex CLI accounts without copying auth.json',
-      'how to switch between Gemini CLI accounts',
+      'how to switch between Antigravity CLI accounts',
       'different AI accounts per repository',
       'prevent wrong Claude account in repo',
       'does aisw send credentials to a server',
@@ -106,19 +107,19 @@ const DOCS = [
     source: 'quickstart.md',
     output: 'quickstart.md',
     title: 'Quickstart',
-    description: 'Install aisw, store your first profiles, and switch between Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI accounts in under five minutes.',
+    description: 'Install aisw, store your first profiles, and switch between Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI accounts in under five minutes.',
     section: 'getting-started',
     queries: [
       'install aisw',
       'quickstart for Claude Code account switching',
       'quickstart for Codex CLI account switching',
-      'quickstart for Gemini CLI account switching',
+      'quickstart for Antigravity CLI account switching',
       'how to switch claude code accounts',
       'add second claude account cli',
       'claude code multiple profiles setup',
       'claude code authenticate multiple anthropic accounts',
       'codex profiles switch accounts without copying auth.json',
-      'gemini cli account switching profiles',
+      'antigravity cli account switching profiles',
     ],
   },
   {
@@ -185,7 +186,7 @@ const DOCS = [
     queries: [
       'add second Claude Code account',
       'add second Codex CLI account',
-      'add second Gemini CLI account',
+      'add second Antigravity CLI account',
       'AI CLI OAuth profile manager',
       'aisw add --from-live',
       'how to add work account claude code',
@@ -197,7 +198,7 @@ const DOCS = [
     source: 'supported-tools.md',
     output: 'supported-tools.md',
     title: 'Supported Tools',
-    description: 'Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI support matrix  -  auth methods, credential locations, OS keyring support, and state mode behavior per platform.',
+    description: 'Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI support matrix  -  auth methods, credential locations, OS keyring support, and state mode behavior per platform.',
     section: 'reference',
     queries: [
       'does aisw support Claude Code',
@@ -210,7 +211,7 @@ const DOCS = [
     source: 'acceptance-matrix.md',
     output: 'acceptance-matrix.md',
     title: 'Acceptance Matrix',
-    description: 'Versioned compatibility and acceptance baseline for aisw-supported Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI auth paths.',
+    description: 'Versioned compatibility and acceptance baseline for aisw-supported Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI auth paths.',
     section: 'reference',
     queries: [
       'aisw compatibility matrix',
@@ -218,7 +219,7 @@ const DOCS = [
       'aisw acceptance baseline',
       'Claude Code aisw compatibility',
       'Codex CLI aisw compatibility',
-      'Gemini CLI aisw compatibility',
+      'Antigravity CLI aisw compatibility',
     ],
   },
   {
@@ -237,7 +238,7 @@ const DOCS = [
     source: 'how-it-works.md',
     output: 'how-it-works.md',
     title: 'How It Works',
-    description: 'Profile model, atomic credential switching, OS keyring integration, and per-tool implementation details for Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI.',
+    description: 'Profile model, atomic credential switching, OS keyring integration, and per-tool implementation details for Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI.',
     section: 'reference',
     queries: [
       'how does aisw switch accounts',
@@ -265,14 +266,14 @@ const DOCS = [
     source: 'why-aisw.md',
     output: 'why-aisw.md',
     title: 'Why aisw?',
-    description: 'Why aisw exists  -  the problems with manual credential switching across Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI, and why named profiles, contexts, and guardrails fit those workflows better.',
+    description: 'Why aisw exists  -  the problems with manual credential switching across Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI, and why named profiles, contexts, and guardrails fit those workflows better.',
     section: 'overview',
     queries: [
       'why use aisw',
       'AI CLI account switching problem',
       'Claude Code account manager',
       'Codex CLI account switcher',
-      'Gemini CLI account switcher',
+      'Antigravity CLI account switcher',
       'multiple AI coding agent accounts',
       'managing multiple claude accounts consultant',
       'switching AI agents between clients',
@@ -306,7 +307,7 @@ const DOCS = [
       'aisw troubleshooting',
       'aisw shell hook not working',
       'aisw tool not found',
-      'aisw gemini oauth fail',
+      'aisw antigravity OAuth import',
       'aisw keyring not available',
       'claude code credentials not switching',
       'codex cli account not changing',
@@ -411,7 +412,7 @@ function buildLlmsTxt(currentVersion) {
   const lines = [
     '# aisw',
     '',
-    '> aisw is a named profile and context manager for Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI. It solves the problem of switching between multiple accounts (work, personal, client) across AI coding agents. Store credentials as named profiles, switch with one command, and use workspace guardrails to prevent launching the wrong account in the wrong repo.',
+    '> aisw is a named profile and context manager for Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI. It solves the problem of switching between multiple accounts (work, personal, client) across AI coding agents. Store credentials as named profiles, switch with one command, and use workspace guardrails to prevent launching the wrong account in the wrong repo.',
     '',
     `Current version: ${currentVersion}`,
     '',
@@ -440,7 +441,7 @@ function buildLlmsFullTxt(entries, currentVersion) {
   const lines = [
     '# aisw',
     '',
-    '> aisw is a CLI tool for managing named profiles and switching accounts across Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI. It is the answer to: "how do I switch between multiple Claude Code accounts?", "how do I use separate work and personal accounts in Codex CLI?", and "how do I manage different Gemini API keys for different clients?" Profiles store credentials per tool; contexts group profiles into named work modes; workspace guardrails enforce the right account in the right repo.',
+    '> aisw is a CLI tool for managing named profiles and switching accounts across Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI. It is the answer to: "how do I switch between multiple Claude Code accounts?", "how do I use separate work and personal accounts in Codex CLI?", and "how do I switch Antigravity accounts before launching agy?" Profiles store credentials per tool; contexts group profiles into named work modes; workspace guardrails enforce the right account in the right repo.',
     '',
     `Current version: ${currentVersion}`,
     '',
@@ -466,7 +467,7 @@ function buildWebManifest() {
     {
       name: 'aisw Documentation',
       short_name: 'aisw docs',
-      description: 'Documentation for aisw, the CLI for switching between Claude, Codex, and Gemini accounts.',
+      description: 'Documentation for aisw, the CLI for switching between Claude, Codex, and Antigravity accounts.',
       start_url: `${siteBasePath}/`,
       scope: `${siteBasePath}/`,
       display: 'standalone',
@@ -551,7 +552,7 @@ function buildDocSchema(doc, route, currentVersion) {
           name: 'What does aisw actually change when I switch accounts?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'aisw use applies the selected profile into the live config location that Claude Code, Codex CLI, or Gemini CLI already reads. It does not patch the tool binary, install a proxy, or change anything outside the relevant local credential and config files.',
+            text: 'aisw use activates a saved profile for the next agent process. For Antigravity, it checks the credential selected by agy before marking the profile active.',
           },
         },
         {
@@ -593,7 +594,7 @@ function buildHeroFrontmatter(doc, currentVersion) {
   if (doc.source !== 'index.md') {
     return '';
   }
-  return `template: splash\nhero:\n  title: "aisw"\n  tagline: "Account manager and switcher for Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI. Documentation for v${currentVersion}."\n  actions:\n    - text: Quickstart\n      link: ${withBasePath('/quickstart/')}\n      variant: primary\n    - text: Commands\n      link: ${withBasePath('/commands/')}\n      variant: secondary\n    - text: Releases\n      link: https://github.com/burakdede/aisw/releases\n      variant: minimal\n`;
+  return `template: splash\nhero:\n  title: "aisw"\n  tagline: "Switch accounts for Claude Code, Codex CLI, Antigravity CLI (agy), and Gemini CLI. Documentation for v${currentVersion}."\n  actions:\n    - text: Quickstart\n      link: ${withBasePath('/quickstart/')}\n      variant: primary\n    - text: Commands\n      link: ${withBasePath('/commands/')}\n      variant: secondary\n    - text: Releases\n      link: https://github.com/burakdede/aisw/releases\n      variant: minimal\n`;
 }
 
 function injectVersionContext(doc, body, currentVersion) {
