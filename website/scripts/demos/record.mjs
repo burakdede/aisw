@@ -12,10 +12,10 @@ const repoRoot = path.resolve(import.meta.dirname, '..', '..', '..');
 const aiswDebug = path.join(repoRoot, 'target', 'debug');
 
 const toolVersions = {
-  claude: '2.1.266 (Claude Code)',
-  codex: 'codex-cli 0.153.4',
-  gemini: '0.59.0',
-  agy: '1.1.28',
+  claude: '2.1.346 (Claude Code)',
+  codex: 'codex-cli 0.177.1',
+  gemini: '0.73.0',
+  agy: '1.5.29',
 };
 
 function fakeJwt(claims) {
@@ -118,22 +118,27 @@ export function recordSession(sandbox, steps) {
   const body = steps
     .map((step, index) => {
       const quiet = step.hidden ? ' >/dev/null 2>&1' : ' 2>&1';
-      return `printf '${marker(index)}\\n'\n${step.command}${quiet}`;
+      const check = step.expectFailure ? '&& exit 1' : '|| exit 1';
+      return `printf '${marker(index)}\\n'\n${step.command}${quiet} ${check}`;
     })
     .join('\n');
-  const script = `eval "$(aisw shell-hook bash)"\ncd "$HOME"\n${body}\nprintf '${marker(steps.length)}\\n'\n`;
+  const script = `hook=$(aisw shell-hook bash) || exit 1\neval "$hook" || exit 1\ncd "$HOME" || exit 1\n${body}\nprintf '${marker(steps.length)}\\n'\n`;
   const result = spawnSync('/bin/bash', ['--noprofile', '--norc', '-c', script], {
     env: sandbox.env,
     encoding: 'utf8',
   });
   if (result.error) throw result.error;
+  if (result.status !== 0) {
+    const index = result.stdout.split('\u001e').at(-2);
+    throw new Error(`Unexpected exit at demo step ${Number(index) + 1}: ${steps[index]?.command ?? 'shell setup'}`);
+  }
   const raw = result.stdout
     .replaceAll(sandbox.home, '~')
     .replaceAll(sandbox.root, '/tmp/demo');
   return steps.map((step, index) => {
     const from = raw.indexOf(marker(index));
     const to = raw.indexOf(marker(index + 1));
-    if (from < 0 || to < 0) throw new Error(`demo step did not finish: ${step.command}\n${raw}`);
+    if (from < 0 || to < 0) throw new Error(`Missing output for demo step ${index + 1}`);
     return { ...step, output: raw.slice(from + marker(index).length + 1, to).replace(/\n+$/, '') };
   });
 }
