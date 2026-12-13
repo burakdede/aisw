@@ -118,6 +118,7 @@ pub(crate) fn state_files(dir: &Path) -> Result<Vec<files::RegularFile>> {
     files::list_regular_files_recursive_excluding(
         dir,
         &[
+            super::antigravity::SESSION_MARKER,
             "antigravity-cli",
             "antigravity",
             "antigravity-ide",
