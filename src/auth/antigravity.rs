@@ -519,7 +519,38 @@ pub fn sync_profile_from_live_if_same_identity(
     Ok(true)
 }
 
+/// Save the new login and leave it live until the caller restores a snapshot.
 pub fn add_oauth_with_backend(
+    profile_store: &ProfileStore,
+    config_store: &ConfigStore,
+    profile_name: &str,
+    label: Option<String>,
+    agy_bin: &Path,
+    backend: CredentialBackend,
+) -> Result<()> {
+    add_oauth_with_activation(
+        profile_store,
+        config_store,
+        profile_name,
+        label,
+        agy_bin,
+        backend,
+        true,
+    )
+}
+
+/// Restore the caller's saved session, if one was captured before login.
+pub fn restore_live_state_after_oauth_add(
+    snapshot: Option<LiveSnapshot>,
+    user_home: &Path,
+) -> Result<()> {
+    if let Some(snapshot) = snapshot {
+        restore_snapshot_to_live(&snapshot, user_home)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn add_oauth_with_activation(
     profile_store: &ProfileStore,
     config_store: &ConfigStore,
     profile_name: &str,
