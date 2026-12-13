@@ -276,7 +276,7 @@ pub(crate) fn run_in(args: AddArgs, home: &Path, tool_path: OsString) -> Result<
             }
             Tool::Antigravity => {
                 let backend = requested_backend.unwrap_or(CredentialBackend::File);
-                auth::antigravity::add_oauth_with_backend(
+                auth::antigravity::add_oauth_with_activation(
                     &profile_store,
                     &config_store,
                     &args.profile_name,
