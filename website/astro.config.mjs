@@ -18,7 +18,7 @@ const siteSchema = {
 			'@type': 'WebSite',
 			name: 'aisw  -  AI coding agent account manager',
 			url: siteUrl,
-			description: 'aisw is a named profile and context manager for Claude Code, Codex CLI, and Gemini CLI. Switch work, personal, and client accounts and keep the right coding agent profile active per repo.',
+			description: 'aisw is a named profile and context manager for Claude Code, Codex CLI, and Antigravity CLI. Switch work, personal, and client accounts and keep the right coding agent profile active per repo.',
 			image: `${siteOrigin}${logoPath}`,
 			publisher: {
 				'@type': 'Organization',
@@ -35,16 +35,16 @@ const siteSchema = {
 			applicationCategory: 'DeveloperApplication',
 			operatingSystem: 'macOS, Linux, Windows',
 			softwareVersion: currentVersion,
-			description: 'Named profile and context manager for Claude Code, Codex CLI, and Gemini CLI. Store and switch work, personal, and client accounts, add repo guardrails, and support GUI-safe local automation.',
+			description: 'Named profile and context manager for Claude Code, Codex CLI, and Antigravity CLI. Store and switch work, personal, and client accounts, add repo guardrails, and support GUI-safe local automation.',
 			url: 'https://github.com/burakdede/aisw',
 			image: `${siteOrigin}${logoPath}`,
 			featureList: [
 				'Switch Claude Code accounts with one command',
 				'Switch Codex CLI accounts with one command',
-				'Switch Gemini CLI accounts with one command',
+				'Switch Antigravity CLI accounts with one command',
 				'Manage multiple Claude Code accounts (work, personal, client)',
 				'Manage multiple Codex CLI accounts',
-				'Manage multiple Gemini CLI accounts',
+				'Manage multiple Antigravity CLI (agy) accounts',
 				'Coding agent account switching per repo',
 				'Coding agent profile switching for work and personal setups',
 				'Save named profiles per AI coding agent',
@@ -72,7 +72,7 @@ export default defineConfig({
 		sitemap(),
 		starlight({
 			title: 'aisw',
-			description: 'Docs for switching Claude Code, Codex CLI, and Gemini CLI accounts across work, personal, and client setups.',
+			description: 'Docs for switching Claude Code, Codex CLI, and Antigravity CLI accounts across work, personal, and client setups.',
 			logo: {
 				light: './public/aisw-logo.png',
 				dark: './public/aisw-logo.png',

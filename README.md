@@ -4,7 +4,7 @@
 
 <h1 align="center">aisw</h1>
 
-<p align="center"><strong>Switch Claude Code, Codex CLI, Gemini CLI and Antigravity CLI accounts in one command.</strong></p>
+<p align="center"><strong>Switch Claude Code, Codex CLI, Antigravity CLI and Gemini CLI accounts in one command.</strong></p>
 
 <p align="center">
   <a href="https://crates.io/crates/aisw"><img src="https://img.shields.io/crates/v/aisw?style=flat-square" alt="Crates.io version" /></a>
@@ -24,8 +24,8 @@ proxy.
 - **Two accounts, one machine.** A work and a personal Claude Code or Codex login
   overwrite each other, and switching means signing out and back in.
 - **Every agent stores auth differently.** Claude Code uses the macOS Keychain or
-  `.credentials.json`, Codex CLI uses `CODEX_HOME/auth.json`, Gemini CLI uses
-  `~/.gemini`. Hand-copying these files breaks token refresh.
+  `.credentials.json`, Codex CLI uses `CODEX_HOME/auth.json`, and Antigravity
+  reads a keyring entry or its matching token file.
 - **The wrong account in the wrong repository.** Nothing stops a personal login from
   running in a client repository.
 
@@ -50,7 +50,7 @@ names differ. `aisw context use` moves all of them together, or none.
 ### Guard a repository
 
 Bind a folder, repository or GitHub org to a context. With the shell hook, the
-guard warns or refuses to launch `claude`, `codex`, `gemini` or `agy` on a
+guard warns or refuses to launch `claude`, `codex`, `agy` or `gemini` on a
 mismatch and prints the command that fixes it.
 [Workspace guardrails →](https://aiswitcher.dev/docs/workspace/)
 
@@ -84,9 +84,12 @@ aisw init
 aisw add claude work
 aisw add codex work-api-key --api-key "$OPENAI_API_KEY"
 
+# Save the account already signed in through agy
+aisw add antigravity work --from-live
+
 # Switch one agent, or every agent in a context
 aisw use claude work
-aisw context create work --claude work --codex work-api-key
+aisw context create work --claude work --codex work-api-key --antigravity work
 aisw context use work
 
 # See what each agent is using now
@@ -97,6 +100,7 @@ Claude API-key profiles require the shell hook or evaluated `--emit-env` so
 `ANTHROPIC_API_KEY` reaches Claude. Direct use selects the profile but cannot
 change its parent shell; `aisw status` reports whether that key is present.
 
+Use `antigravity` in aisw commands and launch a fresh `agy` after switching.
 Antigravity switches the credential in the [legacy or unified session](docs/supported-tools.md#antigravity-cli)
 selected by `agy` and verifies it before activation. Gemini switching preserves
 Antigravity's session marker and directories under their shared `~/.gemini` parent.
@@ -113,8 +117,8 @@ through each step.
 | --- | --- | --- | --- |
 | Claude Code | `claude` | OAuth, API key | macOS, Linux, Windows |
 | Codex CLI | `codex` | ChatGPT sign-in, API key | macOS, Linux, Windows |
-| Gemini CLI | `gemini` | Enterprise Google sign-in, Vertex AI, API key | macOS, Linux, Windows |
 | Antigravity CLI | `agy` | OAuth, API key | macOS, Linux, Windows |
+| Gemini CLI | `gemini` | Enterprise Google sign-in, Vertex AI, API key | macOS, Linux, Windows |
 
 Per-tool storage, state modes and limits are in
 [Supported tools](https://aiswitcher.dev/docs/supported-tools/).

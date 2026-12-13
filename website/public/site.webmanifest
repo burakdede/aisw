@@ -1,7 +1,7 @@
 {
   "name": "aisw Documentation",
   "short_name": "aisw docs",
-  "description": "Documentation for aisw, the CLI for switching between Claude, Codex, and Gemini accounts.",
+  "description": "Documentation for aisw, the CLI for switching between Claude, Codex, and Antigravity accounts.",
   "start_url": "/aisw/",
   "scope": "/aisw/",
   "display": "standalone",

@@ -1,6 +1,6 @@
 # [AI Switcher](https://aiswitcher.dev) for Coding Agents
 
-Switch the account behind Claude Code, Codex CLI, Gemini CLI, and Antigravity
+Switch the account behind Claude Code, Codex CLI, Antigravity, and Gemini CLI
 from VS Code or Cursor. Keep work, personal, and client profiles separate
 without copying credential files or editing hidden configuration.
 
@@ -46,7 +46,7 @@ workflow](https://aiswitcher.dev/docs/common-situations/).
 
 ### Client-specific coding contexts
 
-A context groups the right Claude Code, Codex CLI, Gemini CLI, and Antigravity
+A context groups the right Claude Code, Codex CLI, Antigravity, and Gemini CLI
 profiles for one client or project. Profile names can differ between tools;
 the context gives the workspace one clear name to activate. See
 [common switching situations](https://aiswitcher.dev/docs/common-situations/).

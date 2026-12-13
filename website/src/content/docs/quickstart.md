@@ -1,6 +1,6 @@
 ---
 title: Quickstart
-description: Install aisw, store your first profiles, and switch between Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI accounts in under five minutes.
+description: Install aisw, store your first profiles, and switch between Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI accounts in under five minutes.
 editUrl: https://github.com/burakdede/aisw/edit/main/docs/quickstart.md
 head:
   - tag: meta
@@ -10,7 +10,7 @@ head:
   - tag: meta
     attrs:
       name: keywords
-      content: aisw, claude code, codex cli, gemini cli, antigravity cli, account switching, profile manager, credential switching, multiple accounts, work personal accounts, ai coding agent, coding agent account switcher, coding agent profile switch, work personal client profiles, repo account guardrails, anthropic account manager, openai codex account, google gemini cli account, cli tooling, developer tool, quickstart, getting-started
+      content: aisw, claude code, codex cli, antigravity cli, agy, gemini cli, account switching, profile manager, credential switching, multiple accounts, work personal accounts, ai coding agent, coding agent account switcher, coding agent profile switch, work personal client profiles, repo account guardrails, anthropic account manager, openai codex account, google antigravity cli account, cli tooling, developer tool, quickstart, getting-started
   - tag: meta
     attrs:
       property: article:section
@@ -19,7 +19,7 @@ head:
     attrs:
       type: application/ld+json
     content: >-
-      {"@context":"https://schema.org","@graph":[{"@type":"TechArticle","name":"Quickstart","headline":"Quickstart","description":"Install aisw, store your first profiles, and switch between Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI accounts in under five minutes.","url":"https://burakdede.github.io/aisw/quickstart/","inLanguage":"en","keywords":"aisw, claude code, codex cli, gemini cli, antigravity cli, account switching, profile manager, credential switching, multiple accounts, work personal accounts, ai coding agent, coding agent account switcher, coding agent profile switch, work personal client profiles, repo account guardrails, anthropic account manager, openai codex account, google gemini cli account, cli tooling, developer tool, quickstart, getting-started","image":"https://burakdede.github.io/aisw/aisw-512.png","isPartOf":{"@type":"WebSite","name":"aisw Documentation","url":"https://burakdede.github.io/aisw/"},"about":{"@type":"SoftwareApplication","name":"aisw","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows","softwareVersion":"0.3.12","url":"https://github.com/burakdede/aisw","image":"https://burakdede.github.io/aisw/aisw-512.png"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentation","item":"https://burakdede.github.io/aisw/"},{"@type":"ListItem","position":2,"name":"Quickstart","item":"https://burakdede.github.io/aisw/quickstart/"}]}]}
+      {"@context":"https://schema.org","@graph":[{"@type":"TechArticle","name":"Quickstart","headline":"Quickstart","description":"Install aisw, store your first profiles, and switch between Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI accounts in under five minutes.","url":"https://burakdede.github.io/aisw/quickstart/","inLanguage":"en","keywords":"aisw, claude code, codex cli, antigravity cli, agy, gemini cli, account switching, profile manager, credential switching, multiple accounts, work personal accounts, ai coding agent, coding agent account switcher, coding agent profile switch, work personal client profiles, repo account guardrails, anthropic account manager, openai codex account, google antigravity cli account, cli tooling, developer tool, quickstart, getting-started","image":"https://burakdede.github.io/aisw/aisw-512.png","isPartOf":{"@type":"WebSite","name":"aisw Documentation","url":"https://burakdede.github.io/aisw/"},"about":{"@type":"SoftwareApplication","name":"aisw","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows","softwareVersion":"0.3.12","url":"https://github.com/burakdede/aisw","image":"https://burakdede.github.io/aisw/aisw-512.png"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentation","item":"https://burakdede.github.io/aisw/"},{"@type":"ListItem","position":2,"name":"Quickstart","item":"https://burakdede.github.io/aisw/quickstart/"}]}]}
 ---
 
 From install to switching accounts in five minutes.
@@ -71,7 +71,6 @@ Choose the authentication source that matches how the account is managed. Direct
 ```sh
 aisw add claude work --api-key "$ANTHROPIC_API_KEY"
 aisw add codex work --api-key "$OPENAI_API_KEY"
-aisw add gemini work --api-key "$GEMINI_API_KEY"
 ```
 
 **API key from stdin** (safer for GUIs and subprocess clients):
@@ -84,6 +83,7 @@ printf '%s' "$ANTHROPIC_API_KEY" | aisw add claude work --api-key-stdin --json
 
 ```sh
 aisw add codex ci --from-env
+aisw add antigravity api --from-env  # reads GEMINI_API_KEY
 ```
 
 **Interactive OAuth** (opens your browser):
@@ -91,11 +91,10 @@ aisw add codex ci --from-env
 ```sh
 aisw add claude personal
 aisw add codex personal
-aisw add gemini personal
-aisw add antigravity work
+aisw add antigravity personal
 ```
 
-Antigravity supports shared OAuth and Gemini API-key profiles. API-key profiles use `GEMINI_API_KEY`; run `aisw use antigravity <profile> --emit-env` or use the shell hook so the key reaches `agy`.
+Use `antigravity` in aisw commands and `agy` to launch Antigravity. For API keys, `--from-env` reads `GEMINI_API_KEY`. Install the shell hook or evaluate the output of `aisw use antigravity api --emit-env` before starting `agy`.
 
 **Capture whatever is logged in right now** (no login flow is launched):
 
@@ -103,11 +102,9 @@ Antigravity supports shared OAuth and Gemini API-key profiles. API-key profiles 
 aisw add antigravity work --from-live
 ```
 
-For Codex ChatGPT-managed auth, this interactive path is the durable setup because login happens inside the profile-owned isolated `CODEX_HOME`.
+For Codex ChatGPT-managed auth, interactive login with `aisw add codex personal` is the durable setup because login happens inside the profile-owned isolated `CODEX_HOME`.
 
-Gemini CLI stopped serving Google AI Pro, Ultra, and free-tier individual accounts on June 18, 2026; those users should migrate to Antigravity. Enterprise Google-account setups may require `GOOGLE_CLOUD_PROJECT`. For headless or automation use, prefer `GEMINI_API_KEY` or Vertex AI. See the [upstream announcement](https://github.com/google-gemini/gemini-cli/discussions/28017).
-
-For Antigravity, `aisw add antigravity <name>` captures the shared live keyring-backed OAuth session that `agy` creates. Switching restores the credential and selects the account provider while preserving global configuration and runtime files. Upstream does not currently document an isolated per-profile auth root.
+For Antigravity, `--from-live` saves the OAuth session selected by `agy`. It leaves your credentials in place and marks the profile active. See [Antigravity session selection](supported-tools.md#antigravity-cli) or [Gemini CLI enterprise sign-in](supported-tools.md#gemini-cli).
 
 For complete flag behavior, duplicate-account rules, and storage details, see [Adding profiles](/aisw/adding-profiles/).
 
@@ -137,7 +134,8 @@ Switch a single tool:
 ```sh
 aisw use claude work
 aisw use codex personal
-aisw use gemini work
+aisw use antigravity personal
+agy
 ```
 
 Switch all tools to the same profile name in one command:
@@ -152,7 +150,7 @@ When the names stop lining up across tools, save a context instead of forcing fa
 aisw context create acme \
   --claude acme-claude \
   --codex acme-codex \
-  --gemini acme-gemini
+  --antigravity acme-agy
 
 aisw context use acme
 ```
@@ -176,7 +174,7 @@ The default is `isolated`. Use `shared` when you want the tool to behave as if i
 
 For Codex, shared mode is for API-key profiles only. ChatGPT-managed Codex profiles stay in isolated mode because upstream refreshes that auth in place.
 
-Switching changes the credentials that a new agent process will read. Start a fresh `claude`, `codex`, `gemini`, or `agy` process after the switch; do not rely on a resumable session from the previous account. The [How aisw works](/aisw/how-it-works/) guide explains the transaction and rollback model.
+Switching changes the credentials that a new agent process will read. Start a fresh `claude`, `codex`, `agy`, or `gemini` process after the switch; do not rely on a resumable session from the previous account. The [How aisw works](/aisw/how-it-works/) guide explains the transaction and rollback model.
 
 ## 5. Inspect state
 
@@ -222,7 +220,7 @@ aisw use claude work
 
 ## 7. Shell hook (optional but recommended)
 
-The shell hook lets `aisw use` and `aisw context use` apply environment variable exports to the current shell session in addition to writing live config files. It also enforces workspace guardrails before each `claude`, `codex`, `gemini`, or `agy` launch.
+The shell hook lets `aisw use` and `aisw context use` apply environment variable exports to the current shell session in addition to writing live config files. It also enforces workspace guardrails before each `claude`, `codex`, `agy`, or `gemini` launch.
 
 ```sh
 # Zsh

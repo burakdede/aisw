@@ -1,6 +1,6 @@
 # aisw
 
-> aisw is a CLI tool for managing named profiles and switching accounts across Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI. It is the answer to: "how do I switch between multiple Claude Code accounts?", "how do I use separate work and personal accounts in Codex CLI?", and "how do I manage different Gemini API keys for different clients?" Profiles store credentials per tool; contexts group profiles into named work modes; workspace guardrails enforce the right account in the right repo.
+> aisw is a CLI tool for managing named profiles and switching accounts across Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI. It is the answer to: "how do I switch between multiple Claude Code accounts?", "how do I use separate work and personal accounts in Codex CLI?", and "how do I switch Antigravity accounts before launching agy?" Profiles store credentials per tool; contexts group profiles into named work modes; workspace guardrails enforce the right account in the right repo.
 
 Current version: 0.3.12
 
@@ -8,10 +8,10 @@ Current version: 0.3.12
 
 URL: https://burakdede.github.io/aisw/
 Section: overview
-Summary: aisw manages named profiles and contexts for Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI. Switch work, personal, and client accounts, then keep the right coding agent profile active per repo.
+Summary: aisw manages named profiles and contexts for Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI. Switch work, personal, and client accounts, then keep the right coding agent profile active per repo.
 Source: https://github.com/burakdede/aisw/blob/main/docs/index.md
-Headings: Install | First run | Core workflow | See the workflow | Common situations | Work and personal accounts for the same tool | Mixed client setup across Claude, Codex, Gemini, and Antigravity | Wrong-account protection per repo | Start here | Additional reference
-Common queries: aisw docs | aisw install | coding agent account switcher | coding agent profile switch | claude code account manager | codex cli account switcher | gemini cli account switcher | switch between claude code accounts | multiple claude accounts terminal | manage multiple AI coding agent accounts | multiple coding agent accounts on one machine | claude code work personal account | how to use two claude accounts | how to switch between coding agent profiles | anthropic api key manager | multi-account support claude code cli | running multiple claude accounts without logging out | how to use multiple claude code profiles on same machine | CLAUDE_CONFIG_DIR multiple profiles | concurrent personal work account sessions claude | how to keep the right ai coding account per repo
+Headings: Install | First run | Core workflow | See the workflow | Common situations | Work and personal accounts for the same tool | Mixed client setup across Claude, Codex, and Antigravity | Wrong-account protection per repo | Start here | Additional reference
+Common queries: aisw docs | aisw install | coding agent account switcher | coding agent profile switch | claude code account manager | codex cli account switcher | antigravity cli account switcher | switch between claude code accounts | multiple claude accounts terminal | manage multiple AI coding agent accounts | multiple coding agent accounts on one machine | claude code work personal account | how to use two claude accounts | how to switch between coding agent profiles | anthropic api key manager | multi-account support claude code cli | running multiple claude accounts without logging out | how to use multiple claude code profiles on same machine | CLAUDE_CONFIG_DIR multiple profiles | concurrent personal work account sessions claude | how to keep the right ai coding account per repo
 
 ## Common Switching Situations
 
@@ -20,25 +20,25 @@ Section: getting-started
 Summary: Real aisw workflows for work vs personal accounts, client-specific profiles, repo guardrails, GUI-safe secret entry, and verifying that a coding agent switch actually worked.
 Source: https://github.com/burakdede/aisw/blob/main/docs/common-situations.md
 Headings: One tool, two accounts | Same profile name across every tool | Different profile names for the same client or workspace | Capture what is already live | GUI-safe and automation-safe secret entry | Keep the right account active per repo | Verify that switching really worked | Which feature should I reach for? | Next steps
-Common queries: switch between two Claude Code accounts | multiple Codex CLI accounts | Gemini CLI work personal profiles | coding agent account switch per repo | client-specific ai coding agent accounts | how to keep client and personal coding agent accounts separate | desktop app account switching for claude code codex gemini | verify coding agent account switch worked
+Common queries: switch between two Claude Code accounts | multiple Codex CLI accounts | Antigravity CLI work personal profiles | coding agent account switch per repo | client-specific ai coding agent accounts | how to keep client and personal coding agent accounts separate | desktop app account switching for claude code codex agy | verify coding agent account switch worked
 
 ## Frequently Asked Questions
 
 URL: https://burakdede.github.io/aisw/faq/
 Section: overview
-Summary: Direct answers to common questions about switching Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI accounts with aisw.
+Summary: Direct answers to common questions about switching Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI accounts with aisw.
 Source: https://github.com/burakdede/aisw/blob/main/docs/faq.md
-Headings: How do I switch between two Claude Code accounts? | Can I use work and personal Claude Code accounts on one machine? | How do I switch between multiple Codex CLI accounts without copying `auth.json`? | How do I switch between Gemini CLI accounts? | How do I use different Claude, Codex, and Gemini accounts for one client? | How do I prevent using my personal account in a client repository? | Does aisw send credentials or prompts to a server? | What exactly changes when I run `aisw use`? | Can I capture an account that is already logged in? | Can a GUI or another program use aisw? | Does aisw work on macOS, Linux, and Windows? | What should I run when a switch looks wrong? | What does aisw not manage? | Further reading
-Common queries: aisw FAQ | how to switch between two Claude Code accounts | Claude Code work and personal accounts on one machine | switch Codex CLI accounts without copying auth.json | how to switch between Gemini CLI accounts | different AI accounts per repository | prevent wrong Claude account in repo | does aisw send credentials to a server | aisw GUI integration | aisw macOS Linux Windows support
+Headings: How do I switch between two Claude Code accounts? | Can I use work and personal Claude Code accounts on one machine? | How do I switch between multiple Codex CLI accounts without copying `auth.json`? | How do I switch between Antigravity CLI accounts? | How do I switch between Gemini CLI accounts? | How do I use different Claude, Codex, and Antigravity accounts for one client? | How do I prevent using my personal account in a client repository? | Does aisw send credentials or prompts to a server? | What exactly changes when I run `aisw use`? | Can I capture an account that is already logged in? | Can a GUI or another program use aisw? | Does aisw work on macOS, Linux, and Windows? | What should I run when a switch looks wrong? | What does aisw not manage? | Further reading
+Common queries: aisw FAQ | how to switch between two Claude Code accounts | Claude Code work and personal accounts on one machine | switch Codex CLI accounts without copying auth.json | how to switch between Antigravity CLI accounts | different AI accounts per repository | prevent wrong Claude account in repo | does aisw send credentials to a server | aisw GUI integration | aisw macOS Linux Windows support
 
 ## Quickstart
 
 URL: https://burakdede.github.io/aisw/quickstart/
 Section: getting-started
-Summary: Install aisw, store your first profiles, and switch between Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI accounts in under five minutes.
+Summary: Install aisw, store your first profiles, and switch between Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI accounts in under five minutes.
 Source: https://github.com/burakdede/aisw/blob/main/docs/quickstart.md
 Headings: 1. Install | 2. Bootstrap | 3. Add profiles | 4. Switch accounts | 5. Inspect state | 6. Maintain profiles | 7. Shell hook (optional but recommended) | 8. Workspace guardrails (optional, for multi-repo or multi-client work) | Next steps
-Common queries: install aisw | quickstart for Claude Code account switching | quickstart for Codex CLI account switching | quickstart for Gemini CLI account switching | how to switch claude code accounts | add second claude account cli | claude code multiple profiles setup | claude code authenticate multiple anthropic accounts | codex profiles switch accounts without copying auth.json | gemini cli account switching profiles
+Common queries: install aisw | quickstart for Claude Code account switching | quickstart for Codex CLI account switching | quickstart for Antigravity CLI account switching | how to switch claude code accounts | add second claude account cli | claude code multiple profiles setup | claude code authenticate multiple anthropic accounts | codex profiles switch accounts without copying auth.json | antigravity cli account switching profiles
 
 ## Commands
 
@@ -83,13 +83,13 @@ Section: reference
 Summary: How to add and capture named profiles in aisw using API keys, OAuth, environment variables, and live credential import.
 Source: https://github.com/burakdede/aisw/blob/main/docs/adding-profiles.md
 Headings: Choose an input path | API key | From environment variable | Interactive OAuth | Capture current live credentials | Useful flags | Profile storage | Duplicate account detection | Related | Antigravity captures made before this fix
-Common queries: add second Claude Code account | add second Codex CLI account | add second Gemini CLI account | AI CLI OAuth profile manager | aisw add --from-live | how to add work account claude code | store multiple anthropic api keys | capture existing claude credentials
+Common queries: add second Claude Code account | add second Codex CLI account | add second Antigravity CLI account | AI CLI OAuth profile manager | aisw add --from-live | how to add work account claude code | store multiple anthropic api keys | capture existing claude credentials
 
 ## Supported Tools
 
 URL: https://burakdede.github.io/aisw/supported-tools/
 Section: reference
-Summary: Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI support matrix  -  auth methods, credential locations, OS keyring support, and state mode behavior per platform.
+Summary: Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI support matrix  -  auth methods, credential locations, OS keyring support, and state mode behavior per platform.
 Source: https://github.com/burakdede/aisw/blob/main/docs/supported-tools.md
 Headings: Binary detection | State mode | Credential storage by tool and platform | Claude Code | Codex CLI | Gemini CLI | Antigravity CLI | Auth backend support matrix | Automated upstream evidence | References
 Common queries: does aisw support Claude Code | does aisw support Codex CLI | does aisw support Gemini CLI | aisw macOS Linux Windows support
@@ -98,10 +98,10 @@ Common queries: does aisw support Claude Code | does aisw support Codex CLI | do
 
 URL: https://burakdede.github.io/aisw/acceptance-matrix/
 Section: reference
-Summary: Versioned compatibility and acceptance baseline for aisw-supported Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI auth paths.
+Summary: Versioned compatibility and acceptance baseline for aisw-supported Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI auth paths.
 Source: https://github.com/burakdede/aisw/blob/main/docs/acceptance-matrix.md
 Headings: Versioned compatibility baseline | Status | Notes | Antigravity real-account acceptance
-Common queries: aisw compatibility matrix | aisw supported versions | aisw acceptance baseline | Claude Code aisw compatibility | Codex CLI aisw compatibility | Gemini CLI aisw compatibility
+Common queries: aisw compatibility matrix | aisw supported versions | aisw acceptance baseline | Claude Code aisw compatibility | Codex CLI aisw compatibility | Antigravity CLI aisw compatibility
 
 ## Configuration
 
@@ -116,7 +116,7 @@ Common queries: aisw config.json | aisw configuration file | aisw AISW_HOME
 
 URL: https://burakdede.github.io/aisw/how-it-works/
 Section: reference
-Summary: Profile model, atomic credential switching, OS keyring integration, and per-tool implementation details for Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI.
+Summary: Profile model, atomic credential switching, OS keyring integration, and per-tool implementation details for Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI.
 Source: https://github.com/burakdede/aisw/blob/main/docs/how-it-works.md
 Headings: The runtime model | Profile and context model | Atomic switching with rollback | Credential storage backends | OS keyring support | Per-tool implementation | Claude Code | Codex CLI | Gemini CLI | Antigravity CLI | Automatic Synchronization | Identity deduplication and matching | Token expiry warnings | Config locking | Backup behavior | What aisw does not do
 Common queries: how does aisw switch accounts | aisw credential storage | aisw keyring integration | aisw atomic switching | aisw profile model
@@ -134,10 +134,10 @@ Common queries: aisw credential security | is aisw safe to use | aisw file permi
 
 URL: https://burakdede.github.io/aisw/why-aisw/
 Section: overview
-Summary: Why aisw exists  -  the problems with manual credential switching across Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI, and why named profiles, contexts, and guardrails fit those workflows better.
+Summary: Why aisw exists  -  the problems with manual credential switching across Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI, and why named profiles, contexts, and guardrails fit those workflows better.
 Source: https://github.com/burakdede/aisw/blob/main/docs/why-aisw.md
 Headings: The problem | What aisw does differently | Profiles vs contexts | What aisw does not do | Typical users | Design principles | Common questions
-Common queries: why use aisw | AI CLI account switching problem | Claude Code account manager | Codex CLI account switcher | Gemini CLI account switcher | multiple AI coding agent accounts | managing multiple claude accounts consultant | switching AI agents between clients | coding agent account switcher for consultants | claude code credentials file manual editing | ai coding agent credential management | local gui backend for coding agent account switching
+Common queries: why use aisw | AI CLI account switching problem | Claude Code account manager | Codex CLI account switcher | Antigravity CLI account switcher | multiple AI coding agent accounts | managing multiple claude accounts consultant | switching AI agents between clients | coding agent account switcher for consultants | claude code credentials file manual editing | ai coding agent credential management | local gui backend for coding agent account switching
 
 ## IDE Integrations
 
@@ -155,4 +155,4 @@ Section: reference
 Summary: Diagnosing and fixing common aisw failures  -  missing tools, hook problems, keyring issues, permission errors, and OAuth failures.
 Source: https://github.com/burakdede/aisw/blob/main/docs/troubleshooting.md
 Headings: Quick diagnostics | Tool reported as not installed | Shell hook not active | Live credentials do not match active profile | OAuth flow fails or times out | Keyring not available (Linux) | Permission errors | Backup restore did not switch the active profile | Non-interactive mode fails in CI | `aisw remove` refuses: profile is referenced by a context | `aisw add` refuses: key or account already exists | `aisw add` refuses: API key contains a control character | `aisw use --all` exits non-zero | `aisw use gemini ... --state-mode shared` fails | `aisw use codex ... --state-mode shared` fails for ChatGPT auth | Config lock timeout | Workspace guard blocked an agent launch | Still blocked? | Codex is signed in, but `--from-live` finds no credentials
-Common queries: aisw troubleshooting | aisw shell hook not working | aisw tool not found | aisw gemini oauth fail | aisw keyring not available | claude code credentials not switching | codex cli account not changing | workspace guard blocked launch
+Common queries: aisw troubleshooting | aisw shell hook not working | aisw tool not found | aisw antigravity OAuth import | aisw keyring not available | claude code credentials not switching | codex cli account not changing | workspace guard blocked launch
