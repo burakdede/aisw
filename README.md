@@ -4,7 +4,7 @@
 
 <h1 align="center">aisw</h1>
 
-<p align="center"><strong>Switch Claude Code, Codex CLI, Antigravity CLI and Gemini CLI accounts in one command.</strong></p>
+<p align="center"><strong>Switch between work and personal accounts without signing out.</strong></p>
 
 <p align="center">
   <a href="https://crates.io/crates/aisw"><img src="https://img.shields.io/crates/v/aisw?style=flat-square" alt="Crates.io version" /></a>
@@ -13,59 +13,39 @@
   <a href="https://aiswitcher.dev/docs/"><img src="https://img.shields.io/badge/docs-aiswitcher.dev-7c8cff?style=flat-square" alt="Documentation" /></a>
 </p>
 
-`aisw` (AI Switcher) saves each coding-agent login as a named profile and switches
-between them without logging out, copying `auth.json` or editing hidden config. It
-can switch all four agents together and refuse to start an agent in a repository
-while the wrong account is active. It runs locally, with no account, telemetry or
-proxy.
+`aisw` saves named profiles for **Claude Code**, **Codex CLI**, **Antigravity CLI**
+(`agy`) and **Gemini CLI**. Switch one agent or all four together. `aisw` stores
+profiles locally and runs without a proxy or telemetry.
 
-## The problem it solves
+[Install](#install) · [Quick start](#quick-start) · [Switch multiple agents](#switch-multiple-agents) · [Set up the guard](#guard-a-repository)
 
-- **Two accounts, one machine.** A work and a personal Claude Code or Codex login
-  overwrite each other, and switching means signing out and back in.
-- **Every agent stores auth differently.** Claude Code uses the macOS Keychain or
-  `.credentials.json`, Codex CLI uses `CODEX_HOME/auth.json`, and Antigravity
-  reads a keyring entry or its matching token file.
-- **The wrong account in the wrong repository.** Nothing stops a personal login from
-  running in a client repository.
+## Catch the wrong account before launch
 
-## Features
+You open a client repository while your personal account is active. With the
+shell hook and strict mode enabled, `aisw` blocks the launch and shows you how
+to switch to the work accounts this repository expects.
 
-### Save and switch accounts
-
-Import the login you already have, add others by OAuth sign-in or API key, and
-switch with a backup taken first. Each switch rolls back if any write fails.
-[Adding profiles →](https://aiswitcher.dev/docs/adding-profiles/)
-
-<img src="website/public/demos/aisw-switch-accounts.gif" alt="aisw saves the current Claude Code login, adds a work API key, lists both profiles and switches to work" width="100%" />
-
-### Switch every agent at once
-
-A context maps one profile per agent under a single name, even when the profile
-names differ. `aisw context use` moves all of them together, or none.
-[Profiles, contexts and workspace rules →](https://aiswitcher.dev/guides/workflows/profiles-vs-contexts/)
-
-<img src="website/public/demos/aisw-switch-contexts.gif" alt="aisw creates a work context across four agents, activates it and shows the exact match" width="100%" />
-
-### Guard a repository
-
-Bind a folder, repository or GitHub org to a context. With the shell hook, the
-guard warns or refuses to launch `claude`, `codex`, `agy` or `gemini` on a
-mismatch and prints the command that fixes it.
-[Workspace guardrails →](https://aiswitcher.dev/docs/workspace/)
-
-<img src="website/public/demos/aisw-guard-repository.gif" alt="aisw binds a repository to the work context, refuses to start Claude Code with personal accounts, then matches after switching" width="100%" />
+<p align="center">
+  <img src="website/public/demos/aisw-guard-repository.gif" width="520" alt="The guard blocks Claude Code under personal. After aisw context use work, aisw workspace status reports a match." />
+</p>
 
 ## Install
 
+With Homebrew on macOS or Linux
+
 ```sh
-# Homebrew (macOS, Linux)
 brew install burakdede/tap/aisw
+```
 
-# Shell installer (macOS, Linux)
+Or use the shell installer on macOS or Linux
+
+```sh
 curl -fsSL https://raw.githubusercontent.com/burakdede/aisw/main/install.sh | sh
+```
 
-# Cargo (any platform)
+With Cargo on any platform
+
+```sh
 cargo install aisw
 ```
 
@@ -76,40 +56,81 @@ use the same profiles.
 
 ## Quick start
 
+If you're signed in to Claude Code with your personal account, run the setup
+wizard. Import that login as `personal` and accept the shell hook.
+
 ```sh
-# Install the shell hook and import the logins you already have
 aisw init
-
-# Add accounts by OAuth sign-in or API key
-aisw add claude work
-aisw add codex work-api-key --api-key "$OPENAI_API_KEY"
-
-# Save the account already signed in through agy
-aisw add antigravity work --from-live
-
-# Switch one agent, or every agent in a context
-aisw use claude work
-aisw context create work --claude work --codex work-api-key --antigravity work
-aisw context use work
-
-# See what each agent is using now
-aisw status
 ```
 
-Claude API-key profiles require the shell hook or evaluated `--emit-env` so
-`ANTHROPIC_API_KEY` reaches Claude. Direct use selects the profile but cannot
-change its parent shell; `aisw status` reports whether that key is present.
+Open a new terminal. Sign in with your work account when prompted, then switch
+profiles. Look for `[active]` next to `work` before starting a new Claude session.
 
-Use `antigravity` in aisw commands and launch a fresh `agy` after switching.
-Antigravity switches the credential in the [legacy or unified session](docs/supported-tools.md#antigravity-cli)
-selected by `agy` and verifies it before activation. Gemini switching preserves
-Antigravity's session marker and directories under their shared `~/.gemini` parent.
-Live Antigravity credentials use Go's platform storage contract, including the
-macOS `security` transport; managed secure profiles retain Rust's native storage.
+```sh
+aisw add claude work
+aisw list claude
+aisw use claude work
+aisw list claude
+```
 
-Start a new agent session after switching; a running process keeps the account it
-started with. The [quickstart](https://aiswitcher.dev/docs/quickstart/) walks
-through each step.
+<p align="center">
+  <img src="website/public/demos/aisw-switch-accounts.gif" width="520" alt="The active Claude Code profile moves from personal to work after aisw use claude work." />
+</p>
+
+To switch back, run `aisw use claude personal`. Running agents keep their
+original account. The demos show excerpts of terminal output with sample
+profiles. The demo uses a work [API key](https://aiswitcher.dev/docs/adding-profiles/),
+which requires the shell hook or evaluating `--emit-env` to set `ANTHROPIC_API_KEY`.
+
+**Using Antigravity?** Save your current `agy` login with
+`aisw add antigravity work --from-live`. Switch with `aisw use antigravity work`,
+then start a fresh `agy`. See [legacy and unified sessions](docs/supported-tools.md#antigravity-cli).
+
+## Switch multiple agents
+
+A **context** groups saved profiles under one name. Create it once, using
+your own profile names and omitting any tools you don't use.
+
+```sh
+aisw context create work \
+  --claude work \
+  --codex work-api-key \
+  --antigravity work \
+  --gemini work
+```
+
+Switch the group with one command. An `exact` match means every profile in
+the context is active.
+
+```sh
+aisw context use work
+aisw status --context
+```
+
+<p align="center">
+  <img src="website/public/demos/aisw-switch-contexts.gif" width="520" alt="aisw activates the work profiles for all four agents. aisw status --context reports an exact match." />
+</p>
+
+## Guard a repository
+
+From the repository root, bind the project to your `work` context. With the
+shell hook installed, a mismatch triggers a warning by default.
+
+```sh
+aisw workspace bind . --context work
+aisw workspace status
+```
+
+To block mismatched launches as shown above, enable strict mode. This changes
+the default for **all bound workspaces**.
+
+```sh
+aisw workspace guard --mode strict
+```
+
+If a launch is blocked, run `aisw context use work` in this repository and
+check `aisw workspace status` for `match`. See [workspace guardrails](https://aiswitcher.dev/docs/workspace/)
+for folder, remote and organization rules.
 
 ## Supported tools
 
@@ -131,7 +152,7 @@ Per-tool storage, state modes and limits are in
   backup, as one transaction. [How it works →](https://aiswitcher.dev/docs/how-it-works/)
 - Every command takes `--json` and uses stable exit codes, so `aisw verify` works as a
   CI gate. [Automation →](https://aiswitcher.dev/docs/automation/)
-- Nothing leaves the machine. [Security →](https://aiswitcher.dev/docs/security/)
+- Review [how credentials and backups are protected](https://aiswitcher.dev/docs/security/).
 
 ## Documentation
 

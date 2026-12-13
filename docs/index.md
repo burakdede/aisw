@@ -78,17 +78,17 @@ For the mechanics behind profiles, contexts, and rollback, see [How aisw works](
 
 ## See the workflow
 
-These recordings walk through actual commands in isolated demo environments. They are useful for seeing the shape of the workflow before you install; the linked guides explain every decision and edge case.
+These demos show excerpts from real `aisw` commands run with sample profiles.
 
-**Save and switch accounts**
+**Switch accounts**
 
-![aisw saves the current Claude Code login, adds a work API key and switches to it](https://raw.githubusercontent.com/burakdede/aisw/main/website/public/demos/aisw-switch-accounts.gif)
+![The active Claude Code profile moves from personal to work after aisw use claude work](https://raw.githubusercontent.com/burakdede/aisw/main/website/public/demos/aisw-switch-accounts.gif)
 
 [Follow the Quickstart](quickstart.md) for the shortest path, or read [Adding profiles](adding-profiles.md) when you need to choose between OAuth, API keys, environment variables, and live imports.
 
 **Switch every agent at once**
 
-![aisw creates a work context across four agents and activates it](https://raw.githubusercontent.com/burakdede/aisw/main/website/public/demos/aisw-switch-contexts.gif)
+![aisw activates the work context across four agents and reports an exact match](https://raw.githubusercontent.com/burakdede/aisw/main/website/public/demos/aisw-switch-contexts.gif)
 
 [Learn about contexts](common-situations.md) when one work mode spans multiple providers.
 
