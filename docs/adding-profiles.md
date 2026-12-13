@@ -63,7 +63,7 @@ aisw add gemini personal
 - Claude: spawns `claude auth login`. When the installed Claude build supports profile-scoped auth, `aisw` runs login inside the profile-owned `CLAUDE_CONFIG_DIR`, waits for a non-empty credential payload, and captures account metadata from that directory; otherwise it monitors the live credential file and Keychain for changes and captures the result there.
 - Codex: sets `CODEX_HOME` to the profile directory and spawns `codex`. The device-auth flow writes credentials directly into that profile-owned isolated state. This is the durable ChatGPT-managed Codex path.
 - Gemini: sets `GEMINI_CLI_HOME` to a scratch directory, spawns `gemini`, then copies the resulting auth/state files into the profile. The scratch directory is removed after the flow regardless of outcome.
-- Antigravity: spawns `agy`, captures the resulting live keyring-backed OAuth session, then restores the prior live state unless `--set-active` is requested.
+- Antigravity: spawns `agy`, captures the resulting OAuth session, then restores the prior live state unless `--set-active` is requested.
 
 Claude OAuth support depends on how the installed Claude build scopes auth:
 - File-backed or profile-scoped keychain auth: the interactive login is a durable isolated profile path.
@@ -95,7 +95,7 @@ For Codex personal access token sessions, `--from-live` is the current `aisw` pa
 
 For Claude OAuth, `--from-live` captures whatever Claude is currently using, but it does not upgrade a shared live session into an independently isolated auth owner. If the install still uses Claude's legacy shared Keychain credential, treat the imported profile as a captured shared-live session rather than as a durable isolated OAuth bundle.
 
-For Antigravity OAuth, both interactive add and `--from-live` operate on the same shared live upstream model: `aisw` stores the current keyring-backed session. Switching restores that credential and selects the account provider while preserving preferences, global integrations, caches, and updater files. Upstream does not currently document an isolated per-profile auth root or profile selector.
+For Antigravity OAuth, `--from-live` imports the [session selected by agy](supported-tools.md) without changing its credentials. If you imported a stale account before upgrading aisw, check the signed-in account in `agy` and repeat `aisw add antigravity <name> --from-live --yes` to replace that profile.
 
 If a profile with that name already exists, use `--yes` to overwrite it:
 
@@ -130,7 +130,7 @@ All credential files are written with `0600` permissions. The profile name is re
 - `file`: portable and backup-friendly
 - `system-keyring`: stronger local secret storage for Claude and Codex where the OS keyring is usable. Stored config and status output use `system_keyring`.
 - Gemini remains file-managed because its auth is coupled to broader `~/.gemini/` state
-- Antigravity supports `file` and `system-keyring` for the managed profile, but live auth is always restored into Antigravity's shared OS keyring entry.
+- Antigravity supports `file` and `system-keyring` for the managed profile, independently of whether `agy` reads the live token from its keyring or fallback file.
 
 ## Duplicate account detection
 

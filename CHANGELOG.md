@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed
+
+- Antigravity import, switching and verification now follow the session selected
+  by `agy`. This fixes missing unified credentials and switches that reported
+  success while leaving a different account active ([#316](https://github.com/burakdede/aisw/issues/316)).
+
 ## 0.3.12 - 2026-12-11
 
 ### Added

@@ -910,7 +910,8 @@ fn detect_live_antigravity(
     let shared_dir = auth::antigravity::live_shared_dir(user_home);
     let local_state = (app_dir.exists() || shared_dir.exists())
         .then(|| user_home.join(".gemini").display().to_string());
-    let Some(snapshot) = auth::antigravity::live_credentials_snapshot_for_import(user_home)? else {
+    let snapshot = auth::antigravity::capture_live_snapshot(user_home)?;
+    let Some(secret) = snapshot.keyring_secret.as_deref() else {
         return Ok(LiveAccountStatus {
             tool: Tool::Antigravity.binary_name(),
             detected: detected.is_some(),
@@ -940,31 +941,29 @@ fn detect_live_antigravity(
         });
     }
 
-    let Some(secret) = snapshot.keyring_secret.as_deref() else {
-        return Ok(LiveAccountStatus {
-            tool: Tool::Antigravity.binary_name(),
-            detected: detected.is_some(),
-            outcome: "local_state_without_importable_auth",
-            auth_method: None,
-            source_description: Some(format!(
-                "found {} config roots without a readable live keyring credential",
-                user_home.join(".gemini").display()
-            )),
-            existing_profile: None,
-            local_state,
-            note: Some(
-                "Antigravity config state exists, but its shared OS keyring credential was not readable."
-                    .to_owned(),
-            ),
-        });
-    };
-
     let existing_profile = auth::identity::existing_antigravity_oauth_profile_for_live_secret(
         &profile_store,
         &config_store,
         Some(secret),
     )?;
     let keyring_ref = snapshot.keyring_ref;
+    let source = if matches!(
+        snapshot.keyring_state,
+        auth::antigravity::LiveKeyringState::Present(_)
+    ) {
+        format!(
+            "{} ({}/{})",
+            auth::system_keyring::display_name(),
+            keyring_ref.service,
+            keyring_ref.account
+        )
+    } else {
+        keyring_ref
+            .token_path(user_home)
+            .context("Missing Antigravity token path")?
+            .display()
+            .to_string()
+    };
 
     Ok(LiveAccountStatus {
         tool: Tool::Antigravity.binary_name(),
@@ -975,12 +974,7 @@ fn detect_live_antigravity(
             "detected"
         },
         auth_method: Some("oauth"),
-        source_description: Some(format!(
-            "found {} ({}/{})",
-            auth::system_keyring::display_name(),
-            keyring_ref.service,
-            keyring_ref.account
-        )),
+        source_description: Some(format!("found {source}")),
         existing_profile,
         local_state,
         note: None,

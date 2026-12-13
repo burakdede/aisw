@@ -359,11 +359,16 @@ fn use_context(_args: ContextUseArgs, _home: &Path) -> Result<()> {
     }
 
     let before_backup_ids = backup_ids_for(home, None)?;
-    let snapshots = snapshot_live_state_for_context(&switches, &user_home)?;
+    let snapshots = snapshot_live_state_for_context(&switches, home, &user_home)?;
 
     let apply_result = (|| -> Result<()> {
         for switch in &switches {
-            let _ = apply_resolved_profile_switch(switch, home, &user_home)?;
+            let _ = apply_resolved_profile_switch(
+                switch,
+                home,
+                &user_home,
+                snapshots.get(&switch.tool),
+            )?;
         }
         store.activate_profiles(&activations)?;
         Ok(())
@@ -539,6 +544,7 @@ pub(crate) enum LiveStateSnapshot {
         dir: std::path::PathBuf,
         files: Vec<NamedFileSnapshot>,
     },
+    AntigravitySettings(FileSnapshot),
     Antigravity {
         snapshot: auth::antigravity::LiveSnapshot,
     },
@@ -558,6 +564,7 @@ pub(crate) struct NamedFileSnapshot {
 
 pub(crate) fn snapshot_live_state_for_context(
     switches: &[ResolvedProfileSwitch],
+    home: &Path,
     user_home: &Path,
 ) -> Result<HashMap<Tool, LiveStateSnapshot>> {
     let mut snapshots = HashMap::new();
@@ -581,8 +588,17 @@ pub(crate) fn snapshot_live_state_for_context(
                     dir,
                 }
             }
+            Tool::Antigravity if switch.profile_meta.auth_method == AuthMethod::ApiKey => {
+                let path = auth::antigravity::live_app_dir(user_home).join("settings.json");
+                crate::live_apply::validate_live_path(user_home, &path)?;
+                LiveStateSnapshot::AntigravitySettings(snapshot_file(path)?)
+            }
             Tool::Antigravity => LiveStateSnapshot::Antigravity {
-                snapshot: auth::antigravity::capture_live_snapshot(user_home)?,
+                snapshot: auth::antigravity::snapshot_for_profile(
+                    &crate::profile::ProfileStore::new(home),
+                    &switch.profile_name,
+                    user_home,
+                )?,
             },
         };
         snapshots.insert(switch.tool, snapshot);
@@ -610,6 +626,9 @@ pub(crate) fn restore_live_state_for_context(
             LiveStateSnapshot::Codex { dir, files } => restore_file_snapshots(dir, files)?,
             LiveStateSnapshot::Gemini { dir, files } => {
                 restore_regular_files(user_home, dir, files)?
+            }
+            LiveStateSnapshot::AntigravitySettings(settings) => {
+                restore_file_snapshots(user_home, std::slice::from_ref(settings))?
             }
             LiveStateSnapshot::Antigravity { snapshot } => {
                 auth::antigravity::restore_snapshot_to_live(snapshot, user_home)?

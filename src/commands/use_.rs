@@ -7,7 +7,9 @@ use dialoguer::{theme::ColorfulTheme, Input, Select};
 use crate::auth;
 use crate::backup::BackupManager;
 use crate::cli::UseArgs;
-use crate::commands::context::{restore_live_state_for_context, snapshot_live_state_for_context};
+use crate::commands::context::{
+    restore_live_state_for_context, snapshot_live_state_for_context, LiveStateSnapshot,
+};
 use crate::config::{AuthMethod, ConfigStore, CredentialBackend, ProfileMeta};
 use crate::error::AiswError;
 use crate::machine;
@@ -115,10 +117,15 @@ pub(crate) fn run_all_in(
     }
 
     let snapshots =
-        crate::commands::context::snapshot_live_state_for_context(&switches, user_home)?;
+        crate::commands::context::snapshot_live_state_for_context(&switches, home, user_home)?;
     let apply_result = (|| -> Result<()> {
         for switch in &switches {
-            warnings.extend(apply_resolved_profile_switch(switch, home, user_home)?);
+            warnings.extend(apply_resolved_profile_switch(
+                switch,
+                home,
+                user_home,
+                snapshots.get(&switch.tool),
+            )?);
         }
         config_store.activate_profiles(&activation_requests(&switches))?;
         Ok(())
@@ -232,9 +239,15 @@ where
         emit_profile_switches(std::slice::from_ref(resolved), home, user_home, activate)?;
         return Ok(Vec::new());
     }
-    let snapshots = snapshot_live_state_for_context(std::slice::from_ref(resolved), user_home)?;
+    let snapshots =
+        snapshot_live_state_for_context(std::slice::from_ref(resolved), home, user_home)?;
     let switch_result = (|| -> Result<Vec<String>> {
-        let warnings = apply_resolved_profile_switch(resolved, home, user_home)?;
+        let warnings = apply_resolved_profile_switch(
+            resolved,
+            home,
+            user_home,
+            snapshots.get(&resolved.tool),
+        )?;
         activate()?;
         Ok(warnings)
     })();
@@ -404,6 +417,7 @@ pub(crate) fn apply_resolved_profile_switch(
     resolved: &ResolvedProfileSwitch,
     home: &Path,
     user_home: &Path,
+    before: Option<&LiveStateSnapshot>,
 ) -> Result<Vec<String>> {
     let profile_store = ProfileStore::new(home);
     let mut warnings = Vec::new();
@@ -506,12 +520,18 @@ pub(crate) fn apply_resolved_profile_switch(
         }
         Tool::Antigravity => match resolved.profile_meta.auth_method {
             AuthMethod::ApiKey => auth::antigravity::apply_api_key_settings(user_home)?,
-            AuthMethod::OAuth => auth::antigravity::apply_live_credentials(
-                &profile_store,
-                &resolved.profile_name,
-                resolved.profile_meta.credential_backend,
-                user_home,
-            )?,
+            AuthMethod::OAuth => {
+                let Some(LiveStateSnapshot::Antigravity { snapshot }) = before else {
+                    anyhow::bail!("Missing Antigravity rollback snapshot");
+                };
+                auth::antigravity::apply_profile(
+                    &profile_store,
+                    &resolved.profile_name,
+                    resolved.profile_meta.credential_backend,
+                    user_home,
+                    snapshot,
+                )?;
+            }
         },
     }
 

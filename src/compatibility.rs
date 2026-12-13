@@ -20,7 +20,7 @@ impl Status {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-struct Version(u64, u64, u64);
+pub(crate) struct Version(pub(crate) u64, pub(crate) u64, pub(crate) u64);
 
 pub fn baseline(tool: Tool) -> &'static str {
     match tool {
@@ -54,7 +54,7 @@ pub fn advisory(tool: Tool, detected: Option<&str>) -> Option<String> {
     })
 }
 
-fn parse_version(raw: &str) -> Option<Version> {
+pub(crate) fn parse_version(raw: &str) -> Option<Version> {
     for (start, ch) in raw.char_indices() {
         let version_start = if ch == 'v'
             && raw

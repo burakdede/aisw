@@ -276,37 +276,15 @@ pub(crate) fn run_in(args: AddArgs, home: &Path, tool_path: OsString) -> Result<
             }
             Tool::Antigravity => {
                 let backend = requested_backend.unwrap_or(CredentialBackend::File);
-                let user_home =
-                    crate::runtime::user_home().context("could not determine home directory")?;
-                let live_snapshot = (!args.set_active)
-                    .then(|| auth::antigravity::capture_live_snapshot(&user_home))
-                    .transpose()?;
-                let add_result = auth::antigravity::add_oauth_with_backend(
+                auth::antigravity::add_oauth_with_backend(
                     &profile_store,
                     &config_store,
                     &args.profile_name,
                     args.label.clone(),
                     &detected.binary_path,
                     backend,
-                );
-                let restore_result = if let Some(snapshot) = live_snapshot {
-                    auth::antigravity::restore_live_state_after_oauth_add(
-                        Some(snapshot),
-                        &user_home,
-                    )
-                } else {
-                    Ok(())
-                };
-                match (add_result, restore_result) {
-                    (Ok(()), Ok(())) => {}
-                    (Err(add_err), Ok(())) => return Err(add_err),
-                    (Ok(()), Err(restore_err)) => return Err(restore_err),
-                    (Err(add_err), Err(restore_err)) => {
-                        return Err(add_err.context(format!(
-                            "also failed to restore the prior live Antigravity state: {restore_err:#}"
-                        )));
-                    }
-                }
+                    args.set_active,
+                )?;
                 (backend, AuthMethod::OAuth, None)
             }
         }
@@ -1144,7 +1122,7 @@ fn from_live_antigravity(args: AddArgs, home: &Path, user_home: &Path) -> Result
         None
     };
 
-    if let Err(e) = auth::antigravity::write_profile_snapshot(
+    let saved = auth::antigravity::write_profile_snapshot(
         &profile_store,
         &config_store,
         &args.profile_name,
@@ -1152,8 +1130,14 @@ fn from_live_antigravity(args: AddArgs, home: &Path, user_home: &Path) -> Result
         backend,
         &snapshot,
         overwriting,
-    ) {
-        if let Some(snapshot) = overwrite_snapshot.as_ref() {
+    );
+    // Replaying the captured credential could overwrite an agy refresh.
+    let registered = saved.is_ok();
+    let result = saved
+        .and_then(|()| snapshot.verify_active(user_home))
+        .and_then(|()| config_store.activate_profile(Tool::Antigravity, &args.profile_name, None));
+    if let Err(error) = result {
+        if let Some(snapshot) = overwrite_snapshot {
             snapshot.restore(
                 &profile_store,
                 &config_store,
@@ -1162,45 +1146,15 @@ fn from_live_antigravity(args: AddArgs, home: &Path, user_home: &Path) -> Result
                 backend,
             );
         } else {
-            let _ = profile_store.delete(Tool::Antigravity, &args.profile_name);
+            if registered {
+                config_store.remove_profile(Tool::Antigravity, &args.profile_name)?;
+            }
+            profile_store.delete(Tool::Antigravity, &args.profile_name)?;
             if backend == CredentialBackend::SystemKeyring {
-                let _ = crate::auth::secure_store::delete_profile_secret(
-                    Tool::Antigravity,
-                    &args.profile_name,
-                );
+                auth::secure_store::delete_profile_secret(Tool::Antigravity, &args.profile_name)?;
             }
         }
-        return Err(e);
-    }
-
-    if let Err(e) = auth::antigravity::apply_live_credentials(
-        &profile_store,
-        &args.profile_name,
-        backend,
-        user_home,
-    ) {
-        if let Some(snapshot) = overwrite_snapshot.as_ref() {
-            snapshot.restore(
-                &profile_store,
-                &config_store,
-                Tool::Antigravity,
-                &args.profile_name,
-                backend,
-            );
-        }
-        return Err(e);
-    }
-    if let Err(e) = config_store.activate_profile(Tool::Antigravity, &args.profile_name, None) {
-        if let Some(snapshot) = overwrite_snapshot.as_ref() {
-            snapshot.restore(
-                &profile_store,
-                &config_store,
-                Tool::Antigravity,
-                &args.profile_name,
-                backend,
-            );
-        }
-        return Err(e);
+        return Err(error);
     }
 
     finalize_from_live(
@@ -1276,7 +1230,9 @@ fn finalize_from_live(
     output::print_blank_line();
     output::print_effects_header();
     output::print_effect("Profile credentials stored in aisw.");
-    output::print_effect("Live tool configuration updated.");
+    if tool != Tool::Antigravity {
+        output::print_effect("Live tool configuration updated.");
+    }
     output::print_effect("Active profile updated.");
     if tool == Tool::Codex {
         match codex_auth_classification {

@@ -1,4 +1,3 @@
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -15,16 +14,20 @@ use crate::live_apply::LiveFileChange;
 use crate::profile::ProfileStore;
 use crate::types::Tool;
 
+mod live;
+use live::read_settings_file;
+pub(crate) use live::SESSION_MARKER;
+pub use live::{
+    capture_live_snapshot, default_live_keyring_ref, live_credentials_snapshot_for_import,
+    live_token_file, restore_snapshot_to_live, KeyringRef, LiveKeyringState, LiveSnapshot,
+};
+#[cfg(test)]
+use live::{KEYRING_ACCOUNT, KEYRING_SERVICE};
+
 pub(crate) const KEYRING_METADATA_FILE: &str = "keyring.json";
 const SECRET_FILE: &str = "keyring-secret.json";
 const API_KEY_FILE: &str = "api-key.json";
 const OAUTH_TIMEOUT: Duration = Duration::from_secs(180);
-const KEYRING_SERVICE: &str = "gemini";
-const KEYRING_ACCOUNT: &str = "antigravity";
-/// agy writes its OAuth token here when the Go keyring cannot be reached
-/// (for example headless Linux with no default Secret Service collection),
-/// and reads it back whenever loading from the keyring fails.
-const LIVE_TOKEN_FILE: &str = "antigravity-oauth-token";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AntigravityAuthClassification {
@@ -48,50 +51,12 @@ impl AntigravityAuthClassification {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct KeyringRef {
-    pub service: String,
-    pub account: String,
-}
-
-/// What the live Go keyring held when a snapshot was taken.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum LiveKeyringState {
-    Present(Vec<u8>),
-    Absent,
-    /// The keyring could not be reached; the reason is kept for diagnostics.
-    Unavailable(String),
-}
-
-#[derive(Debug, Clone)]
-pub struct LiveSnapshot {
-    pub keyring_ref: KeyringRef,
-    /// The credential agy will use: the keyring entry, or agy's token file
-    /// when the keyring is unavailable or empty.
-    pub keyring_secret: Option<Vec<u8>>,
-    pub settings: Option<Vec<u8>>,
-    pub keyring_state: LiveKeyringState,
-    /// Raw bytes of agy's token file, kept so rollback restores it exactly.
-    pub token_file: Option<Vec<u8>>,
-}
-
 pub fn live_app_dir(user_home: &Path) -> PathBuf {
     user_home.join(".gemini").join("antigravity-cli")
 }
 
 pub fn live_shared_dir(user_home: &Path) -> PathBuf {
     user_home.join(".gemini").join("config")
-}
-
-pub fn live_token_file(user_home: &Path) -> PathBuf {
-    live_app_dir(user_home).join(LIVE_TOKEN_FILE)
-}
-
-pub fn default_live_keyring_ref() -> KeyringRef {
-    KeyringRef {
-        service: KEYRING_SERVICE.to_owned(),
-        account: KEYRING_ACCOUNT.to_owned(),
-    }
 }
 
 pub fn classify_profile(
@@ -239,144 +204,6 @@ pub fn persist_managed_secret(
     }
 }
 
-pub fn live_credentials_snapshot_for_import(user_home: &Path) -> Result<Option<LiveSnapshot>> {
-    let snapshot = capture_live_snapshot(user_home)?;
-    if snapshot.keyring_secret.is_none() {
-        return Ok(None);
-    }
-    Ok(Some(snapshot))
-}
-
-pub fn capture_live_snapshot(user_home: &Path) -> Result<LiveSnapshot> {
-    let keyring_ref = default_live_keyring_ref();
-    let keyring_state = read_live_keyring_state(&keyring_ref)?;
-    let token_file = read_token_file(user_home)?;
-    let keyring_secret = effective_live_secret(&keyring_state, token_file.as_deref())?;
-    Ok(LiveSnapshot {
-        keyring_secret,
-        keyring_ref,
-        settings: read_settings_file(user_home)?,
-        keyring_state,
-        token_file,
-    })
-}
-
-impl LiveSnapshot {
-    /// Explains a missing credential when the keyring itself was unreadable,
-    /// so users can tell "not signed in" from "keyring unreachable".
-    pub fn keyring_unavailable_note(&self) -> String {
-        match &self.keyring_state {
-            LiveKeyringState::Unavailable(reason) => {
-                format!("\n  The system keyring could not be read: {reason}")
-            }
-            _ => String::new(),
-        }
-    }
-}
-
-fn read_live_keyring_state(keyring_ref: &KeyringRef) -> Result<LiveKeyringState> {
-    match super::system_keyring::read_go_secret(&keyring_ref.service, &keyring_ref.account) {
-        Ok(Some(bytes)) => Ok(LiveKeyringState::Present(normalize_secret(&bytes)?)),
-        Ok(None) => Ok(LiveKeyringState::Absent),
-        Err(error) => Ok(LiveKeyringState::Unavailable(format!("{error:#}"))),
-    }
-}
-
-fn read_token_file(user_home: &Path) -> Result<Option<Vec<u8>>> {
-    let path = live_token_file(user_home);
-    crate::live_apply::validate_live_path(user_home, &path)?;
-    if !path.exists() {
-        return Ok(None);
-    }
-    fs::read(&path)
-        .map(Some)
-        .with_context(|| format!("could not read {}", path.display()))
-}
-
-/// Mirrors agy's lookup order: the keyring entry wins; the token file is used
-/// when the keyring is unavailable or holds no entry.
-fn effective_live_secret(
-    keyring_state: &LiveKeyringState,
-    token_file: Option<&[u8]>,
-) -> Result<Option<Vec<u8>>> {
-    match (keyring_state, token_file) {
-        (LiveKeyringState::Present(secret), _) => Ok(Some(secret.clone())),
-        (_, Some(bytes)) if !super::trim_credential_payload(bytes).is_empty() => {
-            Ok(Some(normalize_secret(bytes)?))
-        }
-        _ => Ok(None),
-    }
-}
-
-fn read_effective_live_secret(
-    keyring_ref: &KeyringRef,
-    user_home: &Path,
-) -> Result<Option<Vec<u8>>> {
-    let keyring_state = read_live_keyring_state(keyring_ref)?;
-    // agy only falls back to its file for its own default keyring entry.
-    let token_file = if *keyring_ref == default_live_keyring_ref() {
-        read_token_file(user_home)?
-    } else {
-        None
-    };
-    effective_live_secret(&keyring_state, token_file.as_deref())
-}
-
-/// The token file holds the bare credential JSON, never a go-keyring envelope.
-fn token_file_bytes(secret: &[u8]) -> Result<Vec<u8>> {
-    let value = credential_json_value(secret)?
-        .context("Antigravity credential is not a JSON object; cannot write agy's token file")?;
-    serde_json::to_vec(&value).context("could not serialize Antigravity credential")
-}
-
-/// Leaves agy's file untouched when it already holds this credential, so an
-/// idempotent switch does not rewrite the file agy owns.
-fn write_token_file_if_changed(user_home: &Path, path: PathBuf, secret: &[u8]) -> Result<()> {
-    let bytes = token_file_bytes(secret)?;
-    if let Some(existing) = read_token_file(user_home)? {
-        if credential_json_value(&existing)? == credential_json_value(&bytes)? {
-            return Ok(());
-        }
-    }
-    crate::live_apply::apply_transaction(user_home, vec![LiveFileChange::write(path, bytes)])
-}
-
-/// Writes the credential where agy will read it. The keyring is always tried.
-/// agy's token file is updated only when it already exists: agy creates it
-/// when its keyring is unreachable, and a stale file must not keep serving
-/// the previous account. With no token file, a keyring failure is returned
-/// as-is rather than creating a file agy would not otherwise consult.
-fn write_live_secret(keyring_ref: &KeyringRef, secret: &[u8], user_home: &Path) -> Result<()> {
-    let keyring_result = super::system_keyring::write_go_secret(
-        &keyring_ref.service,
-        &keyring_ref.account,
-        &live_secret_bytes(secret)?,
-    );
-    let path = live_token_file(user_home);
-    if *keyring_ref != default_live_keyring_ref() || !path.exists() {
-        return keyring_result;
-    }
-    let file_result = write_token_file_if_changed(user_home, path, secret);
-    match (keyring_result, file_result) {
-        (_, Ok(())) => Ok(()),
-        (Ok(()), Err(file_error)) => Err(file_error),
-        (Err(keyring_error), Err(file_error)) => Err(anyhow::anyhow!(
-            "{keyring_error:#}\nFalling back to agy's token file also failed: {file_error:#}"
-        )),
-    }
-}
-
-fn read_settings_file(user_home: &Path) -> Result<Option<Vec<u8>>> {
-    let path = live_app_dir(user_home).join("settings.json");
-    crate::live_apply::validate_live_path(user_home, &path)?;
-    if !path.exists() {
-        return Ok(None);
-    }
-    fs::read(&path)
-        .map(Some)
-        .with_context(|| format!("could not read {}", path.display()))
-}
-
 pub(crate) fn uses_oauth_provider(settings: Option<&[u8]>) -> Result<bool> {
     let Some(bytes) = settings else {
         return Ok(true);
@@ -506,13 +333,13 @@ fn write_profile_snapshot_inner(
     snapshot: &LiveSnapshot,
     overwrite_existing: bool,
 ) -> Result<()> {
-    if snapshot.keyring_secret.is_none() {
+    let Some(secret) = snapshot.keyring_secret.as_deref() else {
         let reason = snapshot.keyring_unavailable_note();
         bail!(
             "no Antigravity credential found in the system keyring or agy's token file. \
              Sign in with 'agy' first, then retry.{reason}"
         );
-    }
+    };
 
     if !uses_oauth_provider(snapshot.settings.as_deref())? {
         bail!("Antigravity is using an API-key provider. Remove modelProvider and sign in with agy before capturing an OAuth profile.");
@@ -533,8 +360,11 @@ fn write_profile_snapshot_inner(
     }
 
     persist_profile_keyring_ref(profile_store, profile_name, &snapshot.keyring_ref)?;
-    if let Some(secret) = snapshot.keyring_secret.as_deref() {
-        persist_managed_secret(profile_store, profile_name, backend, secret)?;
+    persist_managed_secret(profile_store, profile_name, backend, secret)?;
+    if backend == CredentialBackend::File
+        && read_managed_secret(profile_store, profile_name, backend)?.as_deref() != Some(secret)
+    {
+        bail!("Could not verify the saved Antigravity credential");
     }
 
     identity::ensure_unique_oauth_identity(
@@ -565,7 +395,27 @@ pub fn apply_live_credentials(
     backend: CredentialBackend,
     user_home: &Path,
 ) -> Result<()> {
-    let keyring_ref = read_profile_keyring_ref(profile_store, profile_name)?;
+    let snapshot = snapshot_for_profile(profile_store, profile_name, user_home)?;
+    apply_profile(profile_store, profile_name, backend, user_home, &snapshot)
+}
+
+pub(crate) fn snapshot_for_profile(
+    profile_store: &ProfileStore,
+    profile_name: &str,
+    home: &Path,
+) -> Result<LiveSnapshot> {
+    read_profile_keyring_ref(profile_store, profile_name)?
+        .resolve(home)?
+        .capture(home)
+}
+
+pub(crate) fn apply_profile(
+    profile_store: &ProfileStore,
+    profile_name: &str,
+    backend: CredentialBackend,
+    user_home: &Path,
+    snapshot: &LiveSnapshot,
+) -> Result<()> {
     let Some(secret) = read_managed_secret(profile_store, profile_name, backend)? else {
         bail!(
             "managed Antigravity credential is missing for profile '{}'",
@@ -573,15 +423,17 @@ pub fn apply_live_credentials(
         );
     };
 
-    apply_provider_settings(user_home, None)?;
-    write_live_secret(&keyring_ref, &secret, user_home)
+    snapshot.apply(user_home, &secret)
 }
 
 pub fn apply_api_key_settings(user_home: &Path) -> Result<()> {
-    apply_provider_settings(user_home, Some("gemini"))
+    if let Some(change) = provider_change(user_home, Some("gemini"))? {
+        crate::live_apply::apply_transaction(user_home, vec![change])?;
+    }
+    Ok(())
 }
 
-fn apply_provider_settings(user_home: &Path, provider: Option<&str>) -> Result<()> {
+fn provider_change(user_home: &Path, provider: Option<&str>) -> Result<Option<LiveFileChange>> {
     let path = live_app_dir(user_home).join("settings.json");
     let mut settings = if let Some(bytes) = read_settings_file(user_home)? {
         serde_json::from_slice::<serde_json::Value>(&bytes)
@@ -600,11 +452,11 @@ fn apply_provider_settings(user_home: &Path, provider: Option<&str>) -> Result<(
         None => object.remove("modelProvider").is_some(),
     };
     if !changed {
-        return Ok(());
+        return Ok(None);
     }
     let bytes =
         serde_json::to_vec_pretty(&settings).context("could not serialize Antigravity settings")?;
-    crate::live_apply::apply_transaction(user_home, vec![LiveFileChange::write(path, bytes)])
+    Ok(Some(LiveFileChange::write(path, bytes)))
 }
 
 pub fn live_state_matches(
@@ -627,24 +479,19 @@ pub fn live_state_matches(
         });
         return Ok(!live.is_empty() && managed == live && provider_is_gemini);
     }
-    let keyring_ref = read_profile_keyring_ref(profile_store, profile_name)?;
     let managed_secret = read_managed_secret(profile_store, profile_name, backend)?;
-    let live_secret = read_effective_live_secret(&keyring_ref, user_home)?;
-    let secrets_match = match (managed_secret.as_deref(), live_secret.as_deref()) {
-        (Some(managed), Some(live)) if managed == live => true,
+    let snapshot = snapshot_for_profile(profile_store, profile_name, user_home)?;
+    let secrets_match = match (
+        managed_secret.as_deref(),
+        snapshot.keyring_secret.as_deref(),
+    ) {
         (Some(managed), Some(live)) => {
-            let same_payload = match (
-                credential_json_value(managed)?,
-                credential_json_value(live)?,
-            ) {
-                (Some(managed), Some(live)) => managed == live,
-                _ => false,
-            };
-            same_payload || identity::oauth_identity_matches(Tool::Antigravity, managed, live)?
+            live::same_payload(managed, live)?
+                || identity::oauth_identity_matches(Tool::Antigravity, managed, live)?
         }
         _ => false,
     };
-    let oauth_provider = uses_oauth_provider(read_settings_file(user_home)?.as_deref())?;
+    let oauth_provider = uses_oauth_provider(snapshot.settings.as_deref())?;
     Ok(secrets_match && oauth_provider)
 }
 
@@ -654,9 +501,10 @@ pub fn sync_profile_from_live_if_same_identity(
     backend: CredentialBackend,
     user_home: &Path,
 ) -> Result<bool> {
-    let Some(snapshot) = live_credentials_snapshot_for_import(user_home)? else {
+    let snapshot = snapshot_for_profile(profile_store, profile_name, user_home)?;
+    if !uses_oauth_provider(snapshot.settings.as_deref())? {
         return Ok(false);
-    };
+    }
     let Some(secret) = snapshot.keyring_secret.as_deref() else {
         return Ok(false);
     };
@@ -678,9 +526,36 @@ pub fn add_oauth_with_backend(
     label: Option<String>,
     agy_bin: &Path,
     backend: CredentialBackend,
+    set_active: bool,
 ) -> Result<()> {
-    let user_home = crate::runtime::user_home().context("could not determine home directory")?;
-    let before = capture_live_snapshot(&user_home)?;
+    let home = crate::runtime::user_home().context("could not determine home directory")?;
+    let before = live::LoginSnapshot::capture(&home)?;
+    let login = login(agy_bin, &home, profile_name, &before.active);
+    let save = |after: LiveSnapshot| {
+        save_login(
+            profile_store,
+            config_store,
+            profile_name,
+            label,
+            backend,
+            &after,
+        )
+    };
+    if !set_active {
+        return before.restore_after(&home, login).and_then(save);
+    }
+    match login.and_then(save) {
+        Ok(()) => Ok(()),
+        Err(error) => before.restore_after(&home, Err(error)),
+    }
+}
+
+fn login(
+    agy_bin: &Path,
+    user_home: &Path,
+    profile_name: &str,
+    before: &LiveSnapshot,
+) -> Result<LiveSnapshot> {
     let mut child = Command::new(agy_bin)
         .spawn()
         .with_context(|| format!("could not launch {}", agy_bin.display()))?;
@@ -696,8 +571,8 @@ pub fn add_oauth_with_backend(
             profile_name
         );
     }
-    let after = capture_live_snapshot(&user_home)?;
-    if before.keyring_secret == after.keyring_secret && before.settings == after.settings {
+    let after = capture_live_snapshot(user_home)?;
+    if before.keyring_ref == after.keyring_ref && before.keyring_secret == after.keyring_secret {
         bail!(
             "Antigravity login did not produce any new managed state.\n  \
              If agy already signed into the desired account, use 'aisw add antigravity {} --from-live' instead.",
@@ -705,6 +580,17 @@ pub fn add_oauth_with_backend(
         );
     }
 
+    Ok(after)
+}
+
+fn save_login(
+    profile_store: &ProfileStore,
+    config_store: &ConfigStore,
+    profile_name: &str,
+    label: Option<String>,
+    backend: CredentialBackend,
+    after: &LiveSnapshot,
+) -> Result<()> {
     profile_store.create(Tool::Antigravity, profile_name)?;
     let result = write_profile_snapshot(
         profile_store,
@@ -712,7 +598,7 @@ pub fn add_oauth_with_backend(
         profile_name,
         label,
         backend,
-        &after,
+        after,
         false,
     );
     if result.is_err() {
@@ -722,43 +608,6 @@ pub fn add_oauth_with_backend(
         }
     }
     result
-}
-
-pub fn restore_live_state_after_oauth_add(
-    snapshot: Option<LiveSnapshot>,
-    user_home: &Path,
-) -> Result<()> {
-    let Some(snapshot) = snapshot else {
-        return Ok(());
-    };
-    restore_snapshot_to_live(&snapshot, user_home)
-}
-
-pub fn restore_snapshot_to_live(snapshot: &LiveSnapshot, user_home: &Path) -> Result<()> {
-    let path = live_app_dir(user_home).join("settings.json");
-    let settings_change = match &snapshot.settings {
-        Some(bytes) => LiveFileChange::write(path, bytes.clone()),
-        None => LiveFileChange::delete(path),
-    };
-    let token_path = live_token_file(user_home);
-    let token_change = match &snapshot.token_file {
-        Some(bytes) => LiveFileChange::write(token_path, bytes.clone()),
-        None => LiveFileChange::delete(token_path),
-    };
-    crate::live_apply::apply_transaction(user_home, vec![settings_change, token_change])?;
-    match &snapshot.keyring_state {
-        LiveKeyringState::Present(secret) => super::system_keyring::write_go_secret(
-            &snapshot.keyring_ref.service,
-            &snapshot.keyring_ref.account,
-            &live_secret_bytes(secret)?,
-        ),
-        LiveKeyringState::Absent => super::system_keyring::delete_go_secret(
-            &snapshot.keyring_ref.service,
-            &snapshot.keyring_ref.account,
-        ),
-        // Nothing was readable there, so there is nothing to put back.
-        LiveKeyringState::Unavailable(_) => Ok(()),
-    }
 }
 
 pub fn emit_shell_env(
@@ -796,38 +645,6 @@ pub fn read_profile_keyring_ref(
     serde_json::from_slice(&bytes).context("could not parse Antigravity keyring metadata")
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
-struct SerializableKeyringRef {
-    service: String,
-    account: String,
-}
-
-impl serde::Serialize for KeyringRef {
-    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
-    where
-        S: serde::Serializer,
-    {
-        SerializableKeyringRef {
-            service: self.service.clone(),
-            account: self.account.clone(),
-        }
-        .serialize(serializer)
-    }
-}
-
-impl<'de> serde::Deserialize<'de> for KeyringRef {
-    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        let value = SerializableKeyringRef::deserialize(deserializer)?;
-        Ok(Self {
-            service: value.service,
-            account: value.account,
-        })
-    }
-}
-
 trait WaitTimeoutExt {
     fn wait_timeout(&mut self, timeout: Duration) -> Result<Option<std::process::ExitStatus>>;
 }
@@ -855,6 +672,7 @@ use std::os::windows::process::ExitStatusExt;
 #[cfg(test)]
 mod tests {
     use std::ffi::OsString;
+    use std::fs;
 
     use tempfile::tempdir;
 
