@@ -78,7 +78,7 @@ To switch back, run `aisw use antigravity work` and start a fresh `agy` process.
 
 ## How do I switch between Gemini CLI accounts?
 
-For eligible enterprise accounts, use `aisw add gemini work` and `aisw use gemini work`. [Gemini CLI](supported-tools.md#gemini-cli) also supports API keys and Vertex AI. For free, Google AI Pro and Ultra accounts, use [Antigravity CLI](supported-tools.md#antigravity-cli).
+For eligible enterprise accounts, use `aisw add gemini work` and `aisw use gemini work`. [Gemini CLI](supported-tools.md#gemini-cli) also supports API keys and Vertex AI. Google [ended individual Gemini CLI access](https://github.com/google-gemini/gemini-cli/discussions/28017) on June 18, 2026. For free, Google AI Pro and Ultra accounts, use [Antigravity CLI](supported-tools.md#antigravity-cli).
 
 ## How do I use different Claude, Codex, and Antigravity accounts for one client?
 
