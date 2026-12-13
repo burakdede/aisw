@@ -21,3 +21,13 @@ test('artifact path identities cannot contain arbitrary versions or providers',(
     assert.throws(()=>selectCases({...plan,cases:[{...plan.cases[0],...replacement},...plan.cases.slice(1)]},'linux','arm64',commit));
   }
 });
+
+test('only an explicit resolution failure excuses a missing provider on that target',()=>{
+  const failure={tool:'antigravity',platform:'linux',arch:'arm64',reason:'release-resolution-failed'};
+  const partial={...plan,status:'failed',cases:plan.cases.slice(0,3),failures:[failure]};
+  assert.deepEqual(selectCases(partial,'linux','arm64',commit).map(row=>row.tool),['gemini','codex','claude']);
+  for (const failures of [[],[{...failure,arch:'x64'}],[{...failure,reason:'other'}]]) {
+    assert.throws(()=>selectCases({...partial,failures},'linux','arm64',commit));
+  }
+  assert.throws(()=>selectCases({...partial,cases:plan.cases},'linux','arm64',commit));
+});

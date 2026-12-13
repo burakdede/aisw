@@ -15,9 +15,19 @@ const toolNames = ['gemini','codex','claude','antigravity'];
 const suffix = process.platform === 'win32'?'.exe':'';
 
 export function selectCases(plan,platform,arch,commit) {
-  if (plan.schemaVersion !== 1 || plan.status !== 'passed' || plan.commit !== commit
+  const failures = plan.failures ?? [];
+  if (plan.schemaVersion !== 1 || !Array.isArray(failures) || plan.status !== (failures.length ? 'failed' : 'passed')
+      || plan.commit !== commit
       || !/^[a-f\d]{40}$/.test(commit || '') || !Array.isArray(plan.cases)) throw new Error('Invalid frozen release plan');
-  const cases = plan.cases.filter(row=>row.platform === platform && row.arch === arch);
+  const onTarget = row=>row.platform === platform && row.arch === arch;
+  const cases = plan.cases.filter(onTarget);
+  const unresolved = new Set();
+  for (const row of failures.filter(onTarget)) {
+    if (!toolNames.includes(row.tool) || row.reason !== 'release-resolution-failed' || unresolved.has(row.tool)) {
+      throw new Error('Invalid provider resolution failure');
+    }
+    unresolved.add(row.tool);
+  }
   const seen = new Set();
   for (const row of cases) {
     const key = `${row.tool}/${row.version}`;
@@ -27,7 +37,8 @@ export function selectCases(plan,platform,arch,commit) {
   }
   for (const tool of toolNames) {
     const roles = new Set(cases.filter(row=>row.tool === tool).flatMap(row=>row.roles));
-    if (!roles.has('baseline') || !roles.has('latest')) throw new Error('A supported provider case is missing');
+    if (unresolved.has(tool) && !roles.size) continue;
+    if (unresolved.has(tool) || !roles.has('baseline') || !roles.has('latest')) throw new Error('A supported provider case is missing');
   }
   return cases.sort((a,b)=>toolNames.indexOf(a.tool)-toolNames.indexOf(b.tool));
 }

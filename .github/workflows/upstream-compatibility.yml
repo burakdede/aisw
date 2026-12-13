@@ -68,7 +68,7 @@ jobs:
       - name: Freeze baseline and latest artifacts for every target
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node .github/scripts/upstream_plan.mjs upstream-plan.json "${{ steps.commit.outputs.sha }}"
+        run: node .github/scripts/upstream_plan.mjs upstream-plan.json "${{ steps.commit.outputs.sha }}" --allow-partial
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
