@@ -195,7 +195,8 @@ test('npm version provenance does not invent an unobserved Git tag', async () =>
 
 test('recorded Antigravity baseline covers every release target with honest provenance', async () => {
   const { readFile } = await import('node:fs/promises');
-  const pins = JSON.parse(await readFile(new URL('./fixtures/antigravity_artifact_pins.json', import.meta.url), 'utf8'));
+  const recorded = JSON.parse(await readFile(new URL('./fixtures/antigravity_artifact_pins.json', import.meta.url), 'utf8'));
+  const pins = recorded.filter(pin => pin.version === '1.1.28');
   assert.deepEqual(pins.map(pin => `${pin.platform}-${pin.arch}`).sort(), ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-x64']);
   for (const pin of pins) {
     assert.equal(pin.metadata.generation, pin.generation);
@@ -209,5 +210,15 @@ test('recorded Antigravity baseline covers every release target with honest prov
     assert.equal(result.integrity, pin.integrity);
     assert.equal(result.sourceUrl, pin.sourceUrl);
     assert.equal(result.sourceRevision, `gcs-generation:${pin.generation}`);
+  }
+});
+
+test('recorded updater pins require the target manifest, SHA-512 and source run', async () => {
+  const pin = {tool:'antigravity', ...target, version:'1.5.29', integrity:'sha512:'+sha512,
+    url:'https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.29-123/linux-x64/cli.tar.gz',
+    sourceUrl:'https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json',
+    integrityOrigin:'updater-manifest',runUrl:'https://github.com/burakdede/aisw/actions/runs/1'};
+  for (const change of [{sourceUrl:'https://example.com'}, {integrity:'sha256:'+sha256}, {runUrl:undefined}]) {
+    await assert.rejects(resolveAgent('antigravity',pin.version,target,{pins:[{...pin,...change}]}),/provenance/);
   }
 });

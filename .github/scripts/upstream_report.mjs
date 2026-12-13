@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const tools = new Set(['claude','codex','gemini','antigravity']);
+const evidenceGaps = new Set(['missing-report','duplicate-report']);
 const key = row=>`${row.tool}/${row.version}/${row.platform}/${row.arch}`;
 
 export function aggregateReports(plan,reports) {
@@ -28,10 +29,21 @@ export function aggregateReports(plan,reports) {
       'Native credential stores use the separate opt-in canary, not simulated file results.']};
 }
 
+export function antigravityPins(report) {
+  if (report.status !== 'passed') return [];
+  return report.cases
+    .filter(row=>row.tool === 'antigravity' && row.roles.includes('latest'))
+    .map(({tool,version,platform,arch,url,sourceUrl,integrity})=>({
+      tool,version,platform,arch,url,sourceUrl,integrity,
+      integrityOrigin:'updater-manifest',runUrl:report.runUrl,
+    }));
+}
+
 export async function syncDriftIssues(failures,api,runUrl) {
   if (!/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/actions\/runs\/\d+$/.test(runUrl)) throw new Error('Invalid evidence URL');
   const groups = new Map();
   for (const row of failures) {
+    if (evidenceGaps.has(row.reason)) continue;
     if (!tools.has(row.tool) || !/^(?:\d+\.\d+\.\d+|unresolved)$/.test(row.version)) throw new Error('Invalid drift identity');
     groups.set(`${row.tool}:${row.version}`,row);
   }
@@ -41,8 +53,11 @@ export async function syncDriftIssues(failures,api,runUrl) {
     const marker = `<!-- aisw-compatibility-drift:${identity} -->`;
     let issue = issues.find(item=>item.body?.includes(marker));
     if (!issue) {
+      const problem = row.version === 'unresolved'
+        ? `Could not resolve the upstream release for ${row.tool}. Credential checks for the affected targets did not run.`
+        : `The frozen upstream compatibility suite found a credential or artifact failure for ${row.tool} ${row.version}.`;
       issue = await api.createIssue({title:`Compatibility drift: ${row.tool} ${row.version}`,
-        body:`${marker}\n\nThe frozen upstream compatibility suite found a credential or artifact failure for ${row.tool} ${row.version}. Inspect the automated evidence before promoting a baseline.\n\nBlocked by none. Blocks compatibility baseline promotion for this version.\n\nEvidence: ${runUrl}`,
+        body:`${marker}\n\n${problem} Inspect the automated evidence before promoting a baseline.\n\nBlocked by none. Blocks compatibility baseline promotion for this version.\n\nEvidence: ${runUrl}`,
         labels:['compatibility-drift']});
       issues.push(issue);
     } else if (issue.state === 'closed') await api.reopenIssue(issue.number);
@@ -58,7 +73,7 @@ function markdown(report) {
   return [`# Upstream compatibility: ${report.status}`,`Candidate: \`${report.commit}\``,
     '',...report.limitations.map(value=>`- ${value}`),'',
     '| Tool | Version | OS / arch | Result | Checks |','|---|---|---|---|---|',
-    ...report.cases.map(row=>`| ${row.tool} | ${row.version} | ${row.platform} / ${row.arch} | ${row.status} | ${row.checkCount} |`),
+    ...report.cases.map(row=>`| ${row.tool} | ${row.version} | ${row.platform} / ${row.arch} | ${evidenceGaps.has(row.reason) ? row.reason : row.status} | ${row.checkCount} |`),
     ...report.failures.map(row=>`| ${row.tool} | unresolved | ${row.platform} / ${row.arch} | resolution failed | 0 |`),''].join('\n');
 }
 
@@ -106,6 +121,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const report = aggregateReports(plan,reports);
   report.runUrl = `https://github.com/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`;
   await writeFile(join(root,'release-report.json'),JSON.stringify(report,null,2));
+  const pins = antigravityPins(report);
+  if (pins.length) await writeFile(join(root,'release-report.antigravity-pins.json'),JSON.stringify(pins,null,2));
   const summary = markdown(report);
   await writeFile(join(root,'release-report.md'),summary);
   if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY,summary);

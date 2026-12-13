@@ -53,3 +53,15 @@ test('contradictory baseline/latest bytes fail the freeze rather than testing wh
   assert.equal(plan.failures.length,20);
   assert.equal(plan.cases.length,0);
 });
+
+test('the shipped Antigravity baseline resolves offline on every target after an upstream update',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const {resolveAgent}=await import('./upstream_compatibility.mjs');
+  const {antigravity}=baselinesFromRust(await readFile(new URL('../../src/compatibility.rs',import.meta.url),'utf8'));
+  const pins=JSON.parse(await readFile(new URL('./fixtures/antigravity_artifact_pins.json',import.meta.url),'utf8'));
+  for (const target of targets) {
+    const result=await resolveAgent('antigravity',antigravity,target,{pins,json:async()=>assert.fail('missing baseline pin')});
+    assert.equal(result.version,antigravity);
+    assert.match(result.integrity,/^sha512:[a-f0-9]{128}$/);
+  }
+});

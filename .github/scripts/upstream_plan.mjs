@@ -68,5 +68,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const plan = await freezePlan({baselines,commit,pins});
   await writeFile(destination,JSON.stringify(plan,null,2));
   console.log(JSON.stringify({status:plan.status,cases:plan.cases.length,failures:plan.failures}));
-  if (plan.status !== 'passed') process.exitCode = 1;
+  if (plan.status !== 'passed' && (!plan.cases.length || !process.argv.includes('--allow-partial'))) process.exitCode = 1;
 }

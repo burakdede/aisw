@@ -194,7 +194,12 @@ export async function resolveAgent(tool, requested, target, { json = fetchMetada
       const url = artifactUrl(manifest.url, 'storage.googleapis.com', `/antigravity-public/antigravity-cli/${resolved}-`);
       let sourceUrl = manifestUrl;
       let sourceRevision = resolved;
-      if (pin) {
+      if (pin?.integrityOrigin === 'updater-manifest') {
+        if (pin.sourceUrl !== manifestUrl || !pin.integrity.startsWith('sha512:')
+            || !/^https:\/\/github\.com\/burakdede\/aisw\/actions\/runs\/\d+$/.test(pin.runUrl)) {
+          throw new Error('Invalid Antigravity manifest provenance');
+        }
+      } else if (pin) {
         const object = new URL(url).pathname.slice('/antigravity-public/'.length);
         const metadataUrl = `https://storage.googleapis.com/storage/v1/b/antigravity-public/o/${encodeURIComponent(object)}`;
         if (pin.sourceUrl !== metadataUrl || !/^\d{1,20}$/.test(pin.generation || '') || !pin.integrity.startsWith('sha512:')
@@ -204,8 +209,8 @@ export async function resolveAgent(tool, requested, target, { json = fetchMetada
         sourceUrl = metadataUrl;
         sourceRevision = `gcs-generation:${pin.generation}`;
       }
-      return { ...base, version: resolved, sourceUrl, sourceRevision, manifestUrl: pin ? undefined : manifestUrl,
-        ...(pin ? { generation: pin.generation, integrityOrigin: pin.integrityOrigin } : {}),
+      return { ...base, version: resolved, sourceUrl, sourceRevision, manifestUrl: pin?.generation ? undefined : manifestUrl,
+        ...(pin && { generation: pin.generation, integrityOrigin: pin.integrityOrigin, evidenceUrl: pin.runUrl }),
         integrity: digest, url, format: url.endsWith('.exe') ? 'binary' : 'tar' };
     }
     default: throw new Error('Unsupported agent');

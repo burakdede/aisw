@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { aggregateReports, syncDriftIssues } from './upstream_report.mjs';
+import { aggregateReports, antigravityPins, syncDriftIssues } from './upstream_report.mjs';
 
 const spec = {tool:'claude',version:'1.2.3',platform:'linux',arch:'x64',integrity:`sha256:${'a'.repeat(64)}`};
 const plan = {schemaVersion:1,commit:'b'.repeat(40),cases:[spec],failures:[]};
@@ -36,4 +36,29 @@ test('repeated platform drift updates one issue/comment per tool and version',as
   await syncDriftIssues(failures,api,'https://github.com/owner/repo/actions/runs/2');
   assert.equal(issues.length,1);assert.equal(comments.length,1);assert.equal(updates,1);
   assert.ok(comments[0].body.includes('/runs/2'));
+});
+
+test('a skipped matrix fails the gate but only the unresolved provider opens an issue',async()=>{
+  const failure={tool:'antigravity',platform:'linux',arch:'x64',reason:'release-resolution-failed'};
+  const report=aggregateReports({...plan,failures:[failure]},[]);
+  assert.equal(report.status,'failed');
+  const issues=[];
+  await syncDriftIssues([...report.cases,...report.failures],{
+    listIssues:async()=>[],createIssue:async issue=>{issues.push(issue);return issue;},
+    listComments:async()=>[],createComment:async()=>{},
+  },'https://github.com/owner/repo/actions/runs/1');
+  assert.deepEqual(issues.map(issue=>issue.title),['Compatibility drift: antigravity unresolved']);
+  assert.match(issues[0].body,/resolve/i);
+  assert.equal(report.cases[0].reason,'missing-report');
+});
+
+test('only passing evidence exports latest Antigravity manifest pins',()=>{
+  const latest={...spec,tool:'antigravity',roles:['latest']};
+  const report={status:'passed',runUrl:'https://github.com/burakdede/aisw/actions/runs/1',
+    cases:[spec,{...latest,roles:['baseline']},latest]};
+  assert.deepEqual(antigravityPins({...report,status:'failed'}),[]);
+  const pins=antigravityPins(report);
+  assert.equal(pins.length,1);
+  assert.equal(pins[0].integrity,latest.integrity);
+  assert.equal(pins[0].runUrl,report.runUrl);
 });

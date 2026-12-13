@@ -129,7 +129,19 @@ from AISW integration and provider acceptance, which remain separate gates.
 
 ## Historical Antigravity artifacts
 
-`fixtures/antigravity_artifact_pins.json` records the existing 1.1.28 baseline
+Google's updater serves only the current release. For 1.5.29 we use the
+[passing release run](https://github.com/burakdede/aisw/actions/runs/48887626251)
+to retain each target's updater URL, download URL and SHA-512. Every download
+still has to match that digest.
+
+When promoting Antigravity, take the five entries from the passing run's
+`release-report.antigravity-pins.json` and add them to
+`.github/scripts/fixtures/antigravity_artifact_pins.json` alongside the Rust
+baseline change. The offline test requires a pin for each shipped target.
+Review the source run and hashes before committing. The workflow never writes
+to the repository.
+
+The same fixture records the historical 1.1.28 baseline
 for all five release targets. The mutable updater manifest no longer serves
 that version. Official GCS object metadata confirms each artifact's exact
 name, generation, size and CRC32C. Initial downloads selected that generation,
@@ -227,7 +239,10 @@ Rust baselines and official latest stable artifacts before executing providers.
 The matrix matches all five shipped targets: Linux x64/ARM64, macOS Intel/ARM64
 and Windows x64. Matching baseline/latest versions execute once with both roles.
 Resolution errors, missing reports, changed digests and reader failures fail the
-gate. It never promotes a baseline automatically.
+gate. A resolution failure leaves other providers available for probing.
+Missing and duplicate reports are evidence gaps. They fail the gate without
+opening provider drift issues. An unresolved release is reported separately
+from a failed credential or artifact check.
 
 The suite uses actual AISW release binaries and pinned provider artifacts.
 Codex exercises file credential selection and A/B/A rollback; Gemini uses the
