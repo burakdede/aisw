@@ -134,12 +134,12 @@ for folder, remote and organization rules.
 
 ## Supported tools
 
-| Tool | Binary | Auth | Platforms |
+| Account switching guide | Binary | Auth | Platforms |
 | --- | --- | --- | --- |
-| Claude Code | `claude` | OAuth, API key | macOS, Linux, Windows |
-| Codex CLI | `codex` | ChatGPT sign-in, API key | macOS, Linux, Windows |
-| Antigravity CLI | `agy` | OAuth, API key | macOS, Linux, Windows |
-| Gemini CLI | `gemini` | Enterprise Google sign-in, Vertex AI, API key | macOS, Linux, Windows |
+| [Claude Code](https://aiswitcher.dev/guides/claude-code/switch-accounts/) | `claude` | OAuth, API key | macOS, Linux, Windows |
+| [Codex CLI](https://aiswitcher.dev/guides/codex-cli/switch-accounts/) | `codex` | ChatGPT sign-in, API key | macOS, Linux, Windows |
+| [Antigravity CLI](https://aiswitcher.dev/guides/antigravity/switch-accounts/) | `agy` | OAuth, API key | macOS, Linux, Windows |
+| [Gemini CLI](https://aiswitcher.dev/guides/gemini-cli/switch-accounts/) | `gemini` | Enterprise Google sign-in, Vertex AI, API key | macOS, Linux, Windows |
 
 Per-tool storage, state modes and limits are in
 [Supported tools](https://aiswitcher.dev/docs/supported-tools/).
