@@ -951,10 +951,17 @@ fn desired_file_store_config(config_dest: &Path) -> Result<String> {
     }
 }
 
+// Only the setting being rewritten needs a span. Implicit parent tables (`[a.b]` with no
+// `[a]` header, which Codex writes itself) have no span, so spanning every root value fails.
+#[derive(serde::Deserialize)]
+struct FileStoreSetting {
+    cli_auth_credentials_store: Option<toml::Spanned<toml::Value>>,
+}
+
 fn merge_file_store_config(current: &str) -> Result<String> {
-    let fields: std::collections::BTreeMap<String, toml::Spanned<toml::Value>> =
-        toml::from_str(current)?;
-    if let Some(value) = fields.get("cli_auth_credentials_store") {
+    let fields: toml::Table = toml::from_str(current)?;
+    let setting: FileStoreSetting = toml::from_str(current)?;
+    if let Some(value) = setting.cli_auth_credentials_store {
         if !value.get_ref().is_str() {
             bail!("cli_auth_credentials_store must be a string");
         }
@@ -967,7 +974,7 @@ fn merge_file_store_config(current: &str) -> Result<String> {
     }
     if fields
         .values()
-        .any(|value| value.get_ref().is_table() || value.get_ref().is_array())
+        .any(|value| value.is_table() || value.is_array())
     {
         let (prefix, body) = current
             .strip_prefix('\u{feff}')
@@ -1718,6 +1725,20 @@ mod tests {
             output,
             "model = \"gpt-5.4\"\n\ncli_auth_credentials_store = \"file\"\n"
         );
+    }
+
+    #[test]
+    fn merge_file_store_config_accepts_implicit_parent_tables() {
+        let input = "[plugins.\"a@b\"]\nenabled = true\n";
+        let output = merge_file_store_config(input).unwrap();
+        assert_eq!(output, format!("{CONFIG_TOML_CONTENTS}{input}"));
+    }
+
+    #[test]
+    fn merge_file_store_config_replaces_key_beside_implicit_parent_tables() {
+        let input = "cli_auth_credentials_store = \"keyring\"\n\n[marketplaces.bundled]\nsource_type = \"local\"\n";
+        let output = merge_file_store_config(input).unwrap();
+        assert_eq!(output, input.replace("\"keyring\"", "\"file\""));
     }
 
     #[test]
