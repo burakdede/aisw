@@ -601,7 +601,7 @@ Remove `aisw`-managed shell hook blocks from shell config files.
 Notes:
 - Does not remove the `aisw` binary.
 - Does not remove tool config directories (`~/.claude/`, `~/.codex/`, `~/.gemini/`).
-- Only removes `# aisw` hook blocks that `aisw init` or `aisw shell-hook` added.
+- Only removes `# Added by aisw` hook blocks that `aisw init` or `aisw shell-hook` added.
 
 ```sh
 aisw uninstall --dry-run
