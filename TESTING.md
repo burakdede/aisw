@@ -308,6 +308,11 @@ npm install --prefix "$probe_dir" --ignore-scripts @deepseek-ai/dsh@0.3.0-rc.4 @
 node .github/scripts/deepseek_probe.mjs target/debug/aisw "$probe_dir"
 ```
 
+On Unix, install Bash, Zsh, Fish and PowerShell to exercise all four hooks.
+The sandbox launches a fresh fake Harness for browser → key → browser. A second
+scenario forces Antigravity readback to fail after a live write and checks the
+original native credential, active profiles and shell home survive together.
+
 The probe launches fresh Node processes with synthetic browser and API credentials.
 Remove the disposable npm installation after the run. Keep online trials out of CI.
 On a machine with two authorized accounts, use the [setup guide](docs/adding-profiles.md#deepseek-harness).

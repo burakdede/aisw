@@ -589,6 +589,9 @@ fn prepare_profile_switch(
             auth::codex::prepare_file_api_key_profile(&profile_store, &resolved.profile_name)?;
         }
     }
+    if resolved.tool == Tool::Gemini {
+        std::fs::create_dir_all(user_home.join(".gemini"))?;
+    }
     Ok(profile_store)
 }
 
@@ -602,6 +605,18 @@ where
     F: FnOnce() -> Result<()>,
 {
     let profile_store = ProfileStore::new(home);
+    // The hook runs the live transaction under these exports. Only that
+    // transaction may update backups, native files and active profiles.
+    if std::env::var("AISW_SHELL_HOOK").as_deref() == Ok("preview") {
+        let mut lines = Vec::new();
+        for switch in switches {
+            lines.extend(shell_env_lines(switch, &profile_store)?);
+        }
+        for line in lines {
+            println!("{line}");
+        }
+        return Ok(());
+    }
     let mut snapshots = std::collections::HashMap::new();
     for switch in switches {
         if switch.tool == Tool::Codex && switch.state_mode == StateMode::Isolated {
@@ -617,7 +632,7 @@ where
         let mut lines = Vec::new();
         for switch in switches {
             let profile_store = prepare_profile_switch(switch, home, user_home)?;
-            lines.extend(shell_env_lines(switch, &profile_store, user_home)?);
+            lines.extend(shell_env_lines(switch, &profile_store)?);
         }
         activate()?;
         Ok::<_, anyhow::Error>(lines)
@@ -640,7 +655,6 @@ where
 fn shell_env_lines(
     resolved: &ResolvedProfileSwitch,
     profile_store: &ProfileStore,
-    user_home: &Path,
 ) -> Result<Vec<String>> {
     let lines = match resolved.tool {
         Tool::Claude => {
@@ -676,16 +690,13 @@ fn shell_env_lines(
             };
             vec![line]
         }
-        Tool::Gemini => {
-            std::fs::create_dir_all(user_home.join(".gemini"))?;
-            match resolved.profile_meta.auth_method {
-                AuthMethod::ApiKey => vec![crate::auth::files::export_line(
-                    "GEMINI_API_KEY",
-                    &auth::gemini::read_api_key(profile_store, &resolved.profile_name)?,
-                )],
-                AuthMethod::OAuth => vec![crate::auth::files::unset_line("GEMINI_API_KEY")],
-            }
-        }
+        Tool::Gemini => match resolved.profile_meta.auth_method {
+            AuthMethod::ApiKey => vec![crate::auth::files::export_line(
+                "GEMINI_API_KEY",
+                &auth::gemini::read_api_key(profile_store, &resolved.profile_name)?,
+            )],
+            AuthMethod::OAuth => vec![crate::auth::files::unset_line("GEMINI_API_KEY")],
+        },
         Tool::Deepseek => vec![auth::deepseek::export(
             profile_store,
             &resolved.profile_name,

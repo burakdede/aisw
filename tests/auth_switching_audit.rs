@@ -1502,6 +1502,78 @@ dsh web --patch /override.yml
     }
 
     #[test]
+    fn late_context_failure_preserves_shell_and_native_accounts() {
+        for shell in ["bash", "zsh", "fish", "pwsh"] {
+            let env = TestEnv::new();
+            if env.shell_cmd(shell).is_none() {
+                assert_ne!(shell, "bash");
+                continue;
+            }
+            register(&env, "work");
+            let personal = register(&env, "personal");
+            add_agy(
+                &env,
+                "work",
+                &agy_secret("work@example.com", "work"),
+                "file",
+            );
+            let path = unified_agy(&env);
+            let original =
+                r#"{"email":"personal@example.com","token":{"access_token":"original"}}"#;
+            fs::write(&path, original).unwrap();
+            env.cmd()
+                .args(["add", "antigravity", "personal", "--from-live"])
+                .assert()
+                .success();
+            env.cmd()
+                .args([
+                    "context",
+                    "create",
+                    "business",
+                    "--deepseek",
+                    "work",
+                    "--antigravity",
+                    "work",
+                ])
+                .assert()
+                .success();
+            env.add_script_tool(
+                "agy",
+                r#"#!/bin/sh
+secret="$AISW_KEYRING_TEST_DIR/gemini/antigravity-unified/secret"
+if ! grep -q original "$secret"; then printf '{"email":"wrong@example.com"}' > "$secret"; fi
+echo 1.5.30
+"#,
+            );
+            let before = env.read_home_file("config.json");
+            let script = match shell {
+                "fish" => "command aisw shell-hook fish | source\naisw context use business; and exit 99\necho $DSH_HOME".to_owned(),
+                "pwsh" => "aisw shell-hook pwsh | Out-String | Invoke-Expression\naisw context use business\nif ($LASTEXITCODE -eq 0) { exit 99 }\n$env:DSH_HOME".to_owned(),
+                _ => format!("eval \"$(aisw shell-hook {shell})\"\naisw context use business && exit 99\necho \"$DSH_HOME\""),
+            };
+            let mut cmd = env.shell_cmd(shell).unwrap();
+            if shell == "pwsh" {
+                cmd.args(["-NoProfile", "-NonInteractive", "-Command"]);
+            } else {
+                cmd.arg("-c");
+            }
+            let out = cmd.env("DSH_HOME", &personal).arg(script).output().unwrap();
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            assert!(
+                out.status.success() && stderr.contains("did not select the requested credential"),
+                "{shell}: {stderr}"
+            );
+            assert_eq!(fs::read_to_string(path).unwrap(), original);
+            assert_eq!(
+                String::from_utf8_lossy(&out.stdout).trim(),
+                personal.to_string_lossy(),
+                "{shell}"
+            );
+            assert_eq!(env.read_home_file("config.json"), before, "{shell}");
+        }
+    }
+
+    #[test]
     fn failed_backup_leaves_previous_shell_and_active_profile_untouched() {
         let env = TestEnv::new();
         register(&env, "work");
@@ -1570,28 +1642,53 @@ else exit 7; fi
             .env("DEEPSEEK_API_KEY", "mock-secret-third")
             .assert()
             .success();
-        let out = env
-            .run_shell_script(
-                "bash",
-                r#"
+        for shell in ["bash", "zsh", "fish", "pwsh"] {
+            let script = match shell {
+                "fish" => r#"
+command aisw shell-hook fish | source
+for profile in work billing work
+  aisw use deepseek $profile >/dev/null; or exit 1
+  dsh web; or exit 2
+end
+"#
+                .to_owned(),
+                "pwsh" => r#"
+aisw shell-hook pwsh | Out-String | Invoke-Expression
+foreach ($profileName in 'work', 'billing', 'work') {
+  aisw use deepseek $profileName | Out-Null
+  if ($LASTEXITCODE -ne 0) { exit 1 }
+  dsh web
+  if ($LASTEXITCODE -ne 0) { exit 2 }
+}
+"#
+                .to_owned(),
+                _ => format!(
+                    r#"
 set -e
-eval "$(aisw shell-hook bash)"
+eval "$(aisw shell-hook {shell})"
 for profile in work billing work; do
   aisw use deepseek "$profile" >/dev/null
   dsh web
 done
-"#,
-            )
-            .unwrap();
-        assert!(
-            out.status.success(),
-            "{}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-        assert_eq!(
-            String::from_utf8_lossy(&out.stdout).trim(),
-            "browser\napi\nbrowser"
-        );
+"#
+                ),
+            };
+            if env.shell_cmd(shell).is_none() {
+                assert_ne!(shell, "bash");
+                continue;
+            }
+            let out = env.run_shell_script(shell, &script).unwrap();
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            assert!(out.status.success(), "{shell}: {stderr}");
+            assert!(!stderr.contains("mock-secret"));
+            assert_eq!(
+                String::from_utf8_lossy(&out.stdout)
+                    .lines()
+                    .collect::<Vec<_>>(),
+                ["browser", "api", "browser"],
+                "{shell}"
+            );
+        }
         let exports = env.output(&["use", "deepseek", "billing", "--emit-env"]);
         assert_eq!(
             String::from_utf8(exports.stdout).unwrap(),
@@ -1605,6 +1702,71 @@ done
             .failure()
             .stdout("");
         check_no_secrets(&env.aisw_home);
+    }
+
+    #[test]
+    fn machine_checks_distinguish_local_key_match_from_account_verification() {
+        let env = TestEnv::new();
+        env.add_fake_tool("dsh", "0.3.0-rc.4");
+        let home = env.fake_home.join(".dsh-aisw/billing");
+        let json = |args: &[&str]| {
+            let out = env
+                .cmd()
+                .env("DSH_HOME", &home)
+                .args(args)
+                .arg("--json")
+                .output()
+                .unwrap();
+            for channel in [&out.stdout, &out.stderr] {
+                assert!(!String::from_utf8_lossy(channel).contains("mock-secret"));
+            }
+            serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()
+        };
+        let verify = || {
+            let result = json(&["verify"]);
+            result["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["tool"] == "dsh")
+                .unwrap()
+                .clone()
+        };
+        let added = json(&["add", "deepseek", "billing", "--api-key", "mock-secret-one"]);
+        assert_eq!(added["result"]["auth_method"], "api_key");
+        let switch = json(&["use", "deepseek", "billing"]);
+        assert_eq!(switch["result"]["active"]["dsh"], "billing");
+        assert_eq!(switch["result"]["live_match"]["dsh"], true);
+        assert_eq!(json(&["list"])["dsh"]["profiles"][0]["auth"], "api_key");
+        let matched = verify();
+        assert_eq!(matched["status"], "warn");
+        assert!(matched["issues"][0]
+            .as_str()
+            .unwrap()
+            .contains("unverified"));
+        assert!(matched["remediation"][0]
+            .as_str()
+            .unwrap()
+            .contains("API key"));
+
+        fs::write(
+            home.join(".credentials.yaml"),
+            "version: 1\nrefs:\n  DEEPSEEK_API_KEY: mock-secret-two\n",
+        )
+        .unwrap();
+        assert_eq!(verify()["status"], "fail");
+        let checks = json(&["doctor"]);
+        assert!(checks["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|check| check["name"] == "binding/dsh/billing" && check["status"] == "fail"));
+        env.cmd()
+            .env("DSH_HOME", &home)
+            .args(["workspace", "check", "--tool", "deepseek"])
+            .assert()
+            .failure()
+            .stderr(contains("login changed"));
     }
 
     #[test]

@@ -165,15 +165,17 @@ fn tool_verification(tool: &status::ToolStatus) -> ToolVerification {
         if tool.active_profile_applied.is_none() {
             issues.push("Could not verify the linked DeepSeek credential".into());
             remediation.push(
-                "Inspect 'aisw doctor --json' and check the signed-in Harness account.".into(),
+                "Inspect 'aisw doctor --json' and check the credential in the selected Harness home.".into(),
             );
             VerifyStatus::Fail
         } else {
             issues.push("Local DeepSeek credential matches. Remote validity and account identity are unverified.".into());
-            remediation.push(
+            let guidance = if tool.auth_method.as_deref() == Some("api_key") {
+                "Check the API key owner and billing on the DeepSeek Platform before sending a prompt."
+            } else {
                 "Start a fresh dsh web --port 0 and check the account before sending a prompt."
-                    .into(),
-            );
+            };
+            remediation.push(guidance.into());
             VerifyStatus::Warn
         }
     } else if tool.tool == Tool::Claude
