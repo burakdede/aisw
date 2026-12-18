@@ -1,6 +1,6 @@
 ---
 title: Supported tools
-description: Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI support matrix  -  auth methods, credential locations, OS keyring support, and state mode behavior per platform.
+description: Compare sign-in methods, credential locations and platform support for Claude Code, Codex CLI, Gemini CLI, Antigravity CLI and the DeepSeek Harness preview.
 ---
 
 # Supported tools
@@ -9,11 +9,11 @@ The released CLI supports four tools. DeepSeek Harness is under verification for
 
 | Tool | Binary | Auth methods | macOS | Linux | Windows |
 |---|---|---|---|---|---|
-| <a href="https://claude.com/product/claude-code"><img class="tool-logo" src="https://cdn.simpleicons.org/anthropic/DA7756" alt="" aria-hidden="true"> Claude Code</a> | `claude` | OAuth, API key | Full | Full | Full |
-| Codex CLI | `codex` | OAuth, API key | Full | Full | Full |
-| Antigravity CLI | `agy` | OAuth, API key | Full | Full | Full |
-| <a href="https://github.com/google-gemini/gemini-cli"><img class="tool-logo" src="https://cdn.simpleicons.org/googlegemini/8E75B2" alt="" aria-hidden="true"> Gemini CLI</a> | `gemini` | Enterprise auth, Vertex AI, API key | Full* | Full* | Full* |
-| DeepSeek Harness (unreleased) | `dsh` | Browser or API key in separate homes | Local probe | Pending | Pending |
+| <a href="https://claude.com/product/claude-code"><img class="tool-logo" src="../assets/providers/claude.svg" alt="" width="18" height="18"> Claude Code</a> | `claude` | OAuth, API key | Full | Full | Full |
+| <a href="https://github.com/openai/codex"><img class="tool-logo" src="../assets/providers/codex.svg" alt="" width="18" height="18"> Codex CLI</a> | `codex` | OAuth, API key | Full | Full | Full |
+| <a href="https://antigravity.google/"><img class="tool-logo" src="../assets/providers/antigravity.png" alt="" width="18" height="18"> Antigravity CLI</a> | `agy` | OAuth, API key | Full | Full | Full |
+| <a href="https://github.com/google-gemini/gemini-cli"><img class="tool-logo" src="../assets/providers/gemini.svg" alt="" width="18" height="18"> Gemini CLI</a> | `gemini` | Enterprise auth, Vertex AI, API key | Full* | Full* | Full* |
+| <a href="https://github.com/deepseek-ai/deepseek-harness"><img class="tool-logo" src="../assets/providers/deepseek.svg" alt="" width="18" height="18"> DeepSeek Harness (unreleased)</a> | `dsh` | Browser or API key in separate homes | Local probe | Pending | Pending |
 
 The colored marks identify the upstream products; the links point to their
 official product or project pages.
@@ -156,6 +156,23 @@ and aisw cannot identify the version, check `agy --version` before retrying.
 - API-key path: `GEMINI_API_KEY` with `modelProvider: gemini` in `~/.gemini/antigravity-cli/settings.json`; use the shell hook or `--emit-env` so the key reaches `agy`.
 - No `--state-mode` support because upstream does not currently document an isolated per-profile auth or data root.
 
+### DeepSeek Harness
+
+**CLI preview.** Each new browser or API-key profile gets a private Harness home.
+Use the shell hook to switch, then start a fresh process.
+
+```sh
+aisw use deepseek work
+aisw status --tool deepseek
+dsh web --port 0
+```
+
+The hook sets `DSH_HOME`. Harness keeps settings, history and the plaintext
+`.credentials.yaml` in that directory. Removing a profile keeps the native home.
+Local status can confirm a matching credential. Confirm the account and billing
+source in Harness before sending a prompt. See [setup and API keys](adding-profiles.md)
+and [sign-in recovery](troubleshooting.md).
+
 ## Auth backend support matrix
 
 | Tool | Backend | `aisw init` import | `aisw use` | Notes |
@@ -170,6 +187,7 @@ and aisw cannot identify the version, check `agy --version` before retrying.
 | Gemini CLI | System keyring | Not supported | Not supported | aisw supports file credentials; upstream encrypted credential storage is not imported |
 | Antigravity CLI | System keyring-backed managed profile | Supported | Supported | Stores the captured live keyring secret in `aisw`'s managed keyring backend |
 | Antigravity CLI | API-key profile via `GEMINI_API_KEY` | Supported | Supported with `--emit-env` or shell hook | Stores the key using the selected profile backend and selects the Gemini API-key provider |
+| DeepSeek Harness (preview) | Native grant or API key in a private home | Link with `aisw add deepseek work --from-live` | Shell hook or `--emit-env` | Backups contain the link and fingerprint only |
 
 **Fail-closed** means `aisw` refuses the operation rather than guessing. For example, Codex keyring-only or ephemeral auth is diagnosed rather than synthesized into an importable profile.
 

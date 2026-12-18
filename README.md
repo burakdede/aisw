@@ -13,8 +13,17 @@
   <a href="https://aiswitcher.dev/docs/"><img src="https://img.shields.io/badge/docs-aiswitcher.dev-7c8cff?style=flat-square" alt="Documentation" /></a>
 </p>
 
+<p align="center">
+  <a href="docs/supported-tools.md#claude-code" title="Claude Code"><img src="assets/providers/claude.svg" alt="Claude Code" width="34" height="34" /></a>&nbsp;&nbsp;
+  <a href="docs/supported-tools.md#codex-cli" title="Codex CLI"><img src="assets/providers/codex.svg" alt="Codex CLI" width="34" height="34" /></a>&nbsp;&nbsp;
+  <a href="docs/supported-tools.md#gemini-cli" title="Gemini CLI"><img src="assets/providers/gemini.svg" alt="Gemini CLI" width="34" height="34" /></a>&nbsp;&nbsp;
+  <a href="docs/supported-tools.md#antigravity-cli" title="Antigravity CLI"><img src="assets/providers/antigravity.png" alt="Antigravity CLI" width="34" height="34" /></a>&nbsp;&nbsp;
+  <a href="docs/adding-profiles.md#deepseek-harness" title="DeepSeek Harness (preview)"><img src="assets/providers/deepseek.svg" alt="DeepSeek Harness (preview)" width="34" height="34" /></a>
+</p>
+
 `aisw` saves named profiles for **Claude Code**, **Codex CLI**, **Antigravity CLI**
-(`agy`) and **Gemini CLI**. Switch one agent or group profiles in a context. `aisw` stores
+(`agy`) and **Gemini CLI**. [DeepSeek Harness](#deepseek-harness-preview) is in CLI preview.
+Switch one agent or group profiles in a context. `aisw` stores
 profiles locally and runs without a proxy or telemetry.
 
 [Install](#install) · [Quick start](#quick-start) · [Switch multiple agents](#switch-multiple-agents) · [Set up the guard](#guard-a-repository)

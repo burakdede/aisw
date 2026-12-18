@@ -40,6 +40,8 @@ Switch coding-agent accounts without copying credential files or logging in agai
 
 `aisw` is a local profile and context manager for Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI. Save the accounts you already use, activate one tool or an entire work mode with a single command, and add repo-aware guardrails when the wrong account would be costly.
 
+The [DeepSeek Harness CLI preview](/aisw/supported-tools/) adds separate browser accounts and API-key profiles. Check `aisw add --help` for `deepseek` before using the [setup guide](/aisw/adding-profiles/).
+
 It is useful when you:
 
 - keep separate work, personal, or client accounts;

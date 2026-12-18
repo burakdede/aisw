@@ -91,7 +91,7 @@ URL: https://burakdede.github.io/aisw/supported-tools/
 Section: reference
 Summary: Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI support matrix  -  auth methods, credential locations, OS keyring support, and state mode behavior per platform.
 Source: https://github.com/burakdede/aisw/blob/main/docs/supported-tools.md
-Headings: Binary detection | State mode | Credential storage by tool and platform | Claude Code | Codex CLI | Gemini CLI | Antigravity CLI | Auth backend support matrix | Automated upstream evidence | References
+Headings: Binary detection | State mode | Credential storage by tool and platform | Claude Code | Codex CLI | Gemini CLI | Antigravity CLI | DeepSeek Harness | Auth backend support matrix | Automated upstream evidence | References
 Common queries: does aisw support Claude Code | does aisw support Codex CLI | does aisw support Gemini CLI | aisw macOS Linux Windows support
 
 ## Acceptance Matrix

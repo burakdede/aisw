@@ -386,6 +386,7 @@ function stripLeadingTitle(markdown) {
 }
 
 function rewriteRepoMarkdownLinks(markdown) {
+  markdown = markdown.replaceAll('src="../assets/providers/', 'src="https://raw.githubusercontent.com/burakdede/aisw/main/assets/providers/');
   const mdLinked = markdown.replace(/\[([^\]]+)\]\(([^)]+\.md)\)/g, (_match, label, target) => {
     const normalized = target.replace(/^\.\//, '');
     const route = docRouteBySource.get(normalized);
