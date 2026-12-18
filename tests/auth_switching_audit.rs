@@ -1085,6 +1085,58 @@ mod deepseek {
     }
 
     #[test]
+    fn saved_model_must_match_the_native_billing_source() {
+        let env = TestEnv::new();
+        env.add_fake_tool("dsh", "0.3.0-rc.4");
+        let account = register(&env, "personal");
+        env.cmd()
+            .args(["add", "deepseek", "billing", "--api-key-stdin"])
+            .write_stdin("mock-secret-billing")
+            .assert()
+            .success();
+        for (profile, home, allowed, rejected) in [
+            ("personal", account, "deepseek-account", "deepseek-official"),
+            (
+                "billing",
+                env.fake_home.join(".dsh-aisw/billing"),
+                "deepseek-official",
+                "deepseek-account",
+            ),
+        ] {
+            let web = home.join("profiles/web");
+            fs::create_dir_all(&web).unwrap();
+            let patch = web.join("cordis.patch.yml");
+            for provider in [allowed, rejected, "third-party"] {
+                let body = format!("- id: agent-default-model\n  name: '@deepseek-ai/dsh-agent-default-model'\n  config:\n    provider: {provider}\n    model: deepseek-flash\n    reasoningEffort: high\n");
+                fs::write(&patch, &body).unwrap();
+                let result = env
+                    .cmd()
+                    .args(["use", "deepseek", profile, "--emit-env"])
+                    .assert();
+                if provider == allowed {
+                    let output = result.success().get_output().stdout.clone();
+                    let script = format!(
+                        "{}printf '%s' \"$DSH_HOME\"",
+                        String::from_utf8(output).unwrap()
+                    );
+                    let applied = env.run_shell_script("bash", &script).unwrap();
+                    assert!(applied.status.success());
+                    assert_eq!(
+                        String::from_utf8(applied.stdout).unwrap(),
+                        home.to_string_lossy()
+                    );
+                } else {
+                    result
+                        .failure()
+                        .stdout("")
+                        .stderr(contains("Custom Harness patch"));
+                }
+                assert_eq!(fs::read_to_string(&patch).unwrap(), body);
+            }
+        }
+    }
+
+    #[test]
     fn fresh_launches_follow_grants_across_context_and_all_switches() {
         let env = TestEnv::new();
         env.add_script_tool(

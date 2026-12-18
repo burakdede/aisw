@@ -53,16 +53,34 @@ fn optional_file(root: &Path, path: &Path) -> Result<Option<Vec<u8>>> {
     Ok(Some(fs::read(path)?))
 }
 
-fn is_ui_setting(entry: &Value) -> bool {
-    entry["id"] == "ui-settings-general"
-        && entry["name"] == "@deepseek-ai/dsh-client-ui-settings-general"
-        && entry.as_mapping().is_some_and(|m| {
-            m.keys()
-                .all(|k| matches!(k.as_str(), Some("id" | "name" | "config")))
-        })
-        && entry["config"]
-            .as_mapping()
-            .is_some_and(|m| m.keys().all(|k| k == "welcomeNoticeVersion"))
+fn is_stock_setting(entry: &Value, method: AuthMethod) -> bool {
+    let (Some(fields), Some(config)) = (entry.as_mapping(), entry["config"].as_mapping()) else {
+        return false;
+    };
+    if !fields
+        .keys()
+        .all(|k| matches!(k.as_str(), Some("id" | "name" | "config")))
+    {
+        return false;
+    }
+    match (entry["id"].as_str(), entry["name"].as_str()) {
+        (Some("ui-settings-general"), Some("@deepseek-ai/dsh-client-ui-settings-general")) => {
+            config.keys().all(|k| k == "welcomeNoticeVersion")
+        }
+        (Some("agent-default-model"), Some("@deepseek-ai/dsh-agent-default-model")) => {
+            // Harness saves the account model as part of successful browser sign-in.
+            let provider = match method {
+                AuthMethod::OAuth => "deepseek-account",
+                AuthMethod::ApiKey => "deepseek-official",
+            };
+            entry["config"]["provider"] == provider
+                && config.iter().all(|(key, value)| {
+                    matches!(key.as_str(), Some("provider" | "model" | "reasoningEffort"))
+                        && value.is_string()
+                })
+        }
+        _ => false,
+    }
 }
 
 fn preflight(home: &Path, importing_key: bool) -> Result<()> {
@@ -100,6 +118,10 @@ fn preflight(home: &Path, importing_key: bool) -> Result<()> {
             );
         }
     }
+    Ok(())
+}
+
+fn check_settings(home: &Path, method: AuthMethod) -> Result<()> {
     let profiles = home.join("profiles");
     validate_live_path(home, &profiles)?;
     if profiles.try_exists()? {
@@ -111,9 +133,11 @@ fn preflight(home: &Path, importing_key: bool) -> Result<()> {
                     let safe = patch
                         .as_ref()
                         .and_then(Value::as_sequence)
-                        .is_some_and(|entries| entries.iter().all(is_ui_setting));
+                        .is_some_and(|entries| {
+                            entries.iter().all(|entry| is_stock_setting(entry, method))
+                        });
                     ensure!(safe,
-                        "Custom Harness patch in {}. Use a stock home so credential routing can be verified.",
+                        "Custom Harness patch in {}. Use stock settings and a model that matches the saved billing source.",
                         profile.display()
                     );
                 }
@@ -137,6 +161,14 @@ fn digest(method: AuthMethod, secret: &str) -> String {
 }
 
 fn credential(home: &Path) -> Result<Option<(AuthMethod, String)>> {
+    let saved = read_credential(home)?;
+    if let Some((method, _)) = saved {
+        check_settings(home, method)?;
+    }
+    Ok(saved)
+}
+
+fn read_credential(home: &Path) -> Result<Option<(AuthMethod, String)>> {
     let path = home.join(".credentials.yaml");
     let Some(bytes) = optional_file(home, &path)? else {
         return Ok(None);
@@ -356,11 +388,13 @@ pub(crate) fn add(
     let (auth_method, fingerprint) = match source {
         Source::Live => credential(&home)?.context(LOGIN)?,
         Source::Key(key) => {
+            check_settings(&home, AuthMethod::ApiKey)?;
             validate_key(key)?;
             (AuthMethod::ApiKey, digest(AuthMethod::ApiKey, key))
         }
         Source::Browser(bin) => {
             ensure!(credential(&home)?.is_none(), "This Harness home already has credentials. Verify the account and use --from-live.");
+            check_settings(&home, AuthMethod::OAuth)?;
             let hash = login(bin, &home)?;
             preflight(&home, false)?;
             (AuthMethod::OAuth, hash)
