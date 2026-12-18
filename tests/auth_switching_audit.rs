@@ -1346,6 +1346,69 @@ dsh web
     }
 
     #[test]
+    fn login_diagnoses_non_json_authorization_without_disclosing_server_output() {
+        for (endpoint, stage, expected) in [
+            ("auth_init", "parse-json", Some("starting sign-in")),
+            (
+                "auth_exchange",
+                "parse-json",
+                Some("exchanging authorization"),
+            ),
+            ("auth_exchange", "envelope", None),
+            ("users/current", "parse-json", None),
+        ] {
+            let env = TestEnv::new();
+            let path = if endpoint == "users/current" {
+                "/auth-api/v0/users/current".to_owned()
+            } else {
+                format!("/auth-api/v0/dsh/{endpoint}")
+            };
+            env.add_script_tool(
+                "dsh",
+                &format!(
+                    r#"#!/bin/sh
+/bin/cat >&2 <<'DIAGNOSTIC'
+dsh web: http://127.0.0.1:2345/mock-secret
+[deepseek-account] response rejected {{
+  path: '{path}',
+  status: 202,
+  stage: '{stage}',
+  code: undefined,
+  bizCode: undefined,
+  issues: undefined,
+  errorCode: 'protocol'
+}}
+[deepseek-account] sign-in failed {{ errorCode: 'protocol' }}
+DIAGNOSTIC
+exec /bin/sleep 5
+"#
+                ),
+            );
+            let out = env
+                .cmd()
+                .args(["add", "deepseek", "work", "--json"])
+                .assert()
+                .failure()
+                .get_output()
+                .clone();
+            let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+            let message = json["error"]["message"].as_str().unwrap();
+            assert!(message.contains("DeepSeek sign-in failed"));
+            if let Some(phase) = expected {
+                assert!(message.contains("HTTP 202"), "{message}");
+                assert!(message.contains(phase), "{message}");
+                assert!(message.contains("JSON"));
+                assert!(message.contains("--api-key-stdin"));
+            } else {
+                assert!(!message.contains("HTTP 202"), "{message}");
+            }
+            assert!(!String::from_utf8_lossy(&out.stdout).contains("mock-secret"));
+            assert!(!String::from_utf8_lossy(&out.stderr).contains("mock-secret"));
+            assert!(!env.aisw_home.join("profiles/deepseek/work").exists());
+        }
+    }
+
+    #[test]
     fn failed_platform_sign_in_stops_the_server_without_exposing_its_output() {
         let env = TestEnv::new();
         let original = register(&env, "personal");

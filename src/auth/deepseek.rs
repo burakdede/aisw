@@ -306,6 +306,44 @@ fn write_key(home: &Path, key: &str) -> Result<()> {
     Ok(())
 }
 
+// Harness logs a rejected response before the generic sign-in failure. Only
+// use the known authorization diagnostics. Never forward arbitrary log text.
+fn login_failure(stderr: impl BufRead) -> Option<String> {
+    let mut rejected = false;
+    let mut phase = None;
+    let mut accepted = false;
+    let mut invalid_json = false;
+    for line in stderr.lines().map_while(Result::ok) {
+        let line = line.trim();
+        if line.starts_with("[deepseek-account] sign-in failed") {
+            if let Some(phase) = phase.filter(|_| accepted && invalid_json) {
+                return Some(format!(
+                    "DeepSeek sign-in failed while {phase}. Harness received HTTP 202 but could not parse JSON. A security challenge is possible. No profile was added. Pause retries and check DeepSeek for unused Harness keys. For separate API billing, use --api-key-stdin."
+                ));
+            }
+            return Some("DeepSeek sign-in failed. Check native login with 'dsh web --port 0'. See DeepSeek troubleshooting. No profile was added.".into());
+        }
+        if line.starts_with("[deepseek-account]") {
+            rejected = line == "[deepseek-account] response rejected {";
+            phase = None;
+            accepted = false;
+            invalid_json = false;
+        } else if rejected {
+            match line {
+                "path: '/auth-api/v0/dsh/auth_init'," => phase = Some("starting sign-in"),
+                "path: '/auth-api/v0/dsh/auth_exchange'," => {
+                    phase = Some("exchanging authorization")
+                }
+                "status: 202," => accepted = true,
+                "stage: 'parse-json'," => invalid_json = true,
+                "}" => rejected = false,
+                _ => {}
+            }
+        }
+    }
+    None
+}
+
 fn login(binary: &Path, home: &Path) -> Result<String> {
     create_home(home)?;
     crate::output::print_info(
@@ -325,11 +363,8 @@ fn login(binary: &Path, home: &Path) -> Result<String> {
     let stderr = child.as_mut().stderr.take().expect("piped dsh stderr");
     let (failed, failure) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-            if line.contains("[deepseek-account] sign-in failed") {
-                let _ = failed.send(());
-                break;
-            }
+        if let Some(message) = login_failure(BufReader::new(stderr)) {
+            let _ = failed.send(message);
         }
     });
     let start = Instant::now();
@@ -341,10 +376,9 @@ fn login(binary: &Path, home: &Path) -> Result<String> {
             );
             return Ok(hash);
         }
-        ensure!(
-            failure.try_recv().is_err(),
-            "DeepSeek sign-in failed. Check native login with 'dsh web --port 0'. If Sign in only refreshes, see the DeepSeek section in troubleshooting. No profile was added."
-        );
+        if let Ok(message) = failure.try_recv() {
+            anyhow::bail!(message);
+        }
         ensure!(
             child.as_mut().try_wait()?.is_none(),
             "Harness exited before login. Check 'dsh web --help' and your Node version."
