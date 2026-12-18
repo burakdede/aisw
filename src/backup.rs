@@ -662,6 +662,9 @@ fn infer_auth_method(tool: Tool, profile_path: &Path) -> Result<AuthMethod> {
                 Ok(AuthMethod::OAuth)
             }
         }
+        Tool::Deepseek => {
+            anyhow::bail!("Cannot determine the DeepSeek login method without backup metadata")
+        }
         Tool::Antigravity => Ok(AuthMethod::OAuth),
     }
 }

@@ -51,6 +51,14 @@ saved context and profile data cannot be silently discarded.
 
 ---
 
+## DeepSeek Harness
+
+- **Sign-in refreshes without opening authorization.** Test `dsh web --port 0` directly in the intended home. A 202 response during `auth_init` can prevent Harness from opening the login page. Check [the upstream report](https://github.com/deepseek-ai/deepseek-harness/discussions/13300). Never share a local browser URL or login logs containing tokens.
+- **Unexpected account.** Stop the previous server. Reload the hook, run `aisw use deepseek work`, check `aisw status --tool deepseek` and launch `dsh web --port 0`. Local checks compare the credential fingerprint and path. Confirm identity and billing in Harness. Do not send a prompt if they disagree.
+- **Conflicting source.** Check `DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL`, `DSH_WEB_URL` and project or home `.env` files. Use a stock home without credential patches. Do not mix browser and API billing in one home.
+- **Changed login or revoked key.** Confirm the intended home, sign in again or replace the key in Harness, then relink with `--from-live` after removing the stale binding. Switch away and update dependent contexts before removing a profile. Backups cannot recover a revoked credential.
+- **Return to your original setup.** Start a clean shell or restore the previous `DSH_HOME` value. If it was unset, use `unset DSH_HOME` in Bash or Zsh. Use `command dsh web --port 0` for a deliberate unmanaged launch outside the hook.
+
 ## Tool reported as not installed
 
 **Symptom:** `aisw status` shows a tool as missing, or `aisw use <tool>` fails with "tool not installed".

@@ -29,7 +29,7 @@ including Claude API keys, requires the hook or evaluated `--emit-env` output.
 The hook adds two capabilities:
 
 1. Applying environment variable exports (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`) into the current shell session when you run `aisw use` or `aisw context use`.
-2. Wrapping `claude`, `codex`, `agy`, and `gemini` so that [workspace guardrails](/aisw/workspace/) are enforced before each launch.
+2. Wrapping `claude`, `codex`, `agy`, `dsh` (DeepSeek Harness, unreleased), and `gemini` so that [workspace guardrails](/aisw/workspace/) are enforced before each launch.
 
 ## Install
 
@@ -157,7 +157,7 @@ eval "$(aisw context use acme --emit-env)"
 
 ### Workspace guard wrappers
 
-The hook also wraps `claude`, `codex`, `agy`, and `gemini` (Antigravity). Before each launch, it runs `aisw workspace check --tool <tool>`. If a workspace binding is set for the current directory and the active context does not match:
+The hook also wraps `claude`, `codex`, `agy`, `dsh` (DeepSeek Harness, unreleased), and `gemini`. Before each launch, it runs `aisw workspace check --tool <tool>`. If a workspace binding is set for the current directory and the active context does not match:
 
 - In `warn` mode: a warning is printed to stderr. The agent launches anyway.
 - In `strict` mode: the launch is blocked with an error and a remediation command.

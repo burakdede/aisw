@@ -87,7 +87,7 @@ export class CliAdapter {
   }
 
   useProfile(tool: string, profile: string): Promise<JsonEnvelope> {
-    return this.json<JsonEnvelope>(['use', tool === 'agy' ? 'antigravity' : tool, profile]);
+    return this.json<JsonEnvelope>(['use', canonicalTool(tool), profile]);
   }
 
   useContext(context: string): Promise<JsonEnvelope> {
@@ -95,7 +95,7 @@ export class CliAdapter {
   }
 
   removeProfile(tool: string, profile: string): Promise<JsonEnvelope> {
-    return this.json<JsonEnvelope>(['remove', tool === 'agy' ? 'antigravity' : tool, profile, '--yes']);
+    return this.json<JsonEnvelope>(['remove', canonicalTool(tool), profile, '--yes']);
   }
 
   restoreBackup(backupId: string): Promise<JsonEnvelope> {
@@ -186,4 +186,10 @@ function sanitize(value: string): string {
     .replace(/(sk-[A-Za-z0-9_-]{8,}|AIza[A-Za-z0-9_-]{12,})/g, '[REDACTED]')
     .replace(/(api[_-]?key|token|secret|password)(\s*[=:]\s*)\S+/gi, '$1$2[REDACTED]')
     .trim();
+}
+
+function canonicalTool(tool: string): string {
+  if (tool === 'agy') return 'antigravity';
+  if (tool === 'dsh') return 'deepseek';
+  return tool;
 }

@@ -82,7 +82,7 @@ URL: https://burakdede.github.io/aisw/adding-profiles/
 Section: reference
 Summary: How to add and capture named profiles in aisw using API keys, OAuth, environment variables, and live credential import.
 Source: https://github.com/burakdede/aisw/blob/main/docs/adding-profiles.md
-Headings: Choose an input path | API key | From environment variable | Interactive OAuth | Capture current live credentials | Useful flags | Profile storage | Duplicate account detection | Related | Antigravity captures made before this fix
+Headings: DeepSeek Harness | Browser accounts | API keys | Existing logins and retention | Choose an input path | API key | From environment variable | Interactive OAuth | Capture current live credentials | Useful flags | Profile storage | Duplicate account detection | Related | Antigravity captures made before this fix
 Common queries: add second Claude Code account | add second Codex CLI account | add second Antigravity CLI account | AI CLI OAuth profile manager | aisw add --from-live | how to add work account claude code | store multiple anthropic api keys | capture existing claude credentials
 
 ## Supported Tools
@@ -100,7 +100,7 @@ URL: https://burakdede.github.io/aisw/acceptance-matrix/
 Section: reference
 Summary: Versioned compatibility and acceptance baseline for aisw-supported Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI auth paths.
 Source: https://github.com/burakdede/aisw/blob/main/docs/acceptance-matrix.md
-Headings: Versioned compatibility baseline | Status | Notes | Antigravity real-account acceptance
+Headings: Versioned compatibility baseline | DeepSeek Harness (unreleased) | Status | Notes | Antigravity real-account acceptance
 Common queries: aisw compatibility matrix | aisw supported versions | aisw acceptance baseline | Claude Code aisw compatibility | Codex CLI aisw compatibility | Antigravity CLI aisw compatibility
 
 ## Configuration
@@ -154,5 +154,5 @@ URL: https://burakdede.github.io/aisw/troubleshooting/
 Section: reference
 Summary: Diagnosing and fixing common aisw failures  -  missing tools, hook problems, keyring issues, permission errors, and OAuth failures.
 Source: https://github.com/burakdede/aisw/blob/main/docs/troubleshooting.md
-Headings: Quick diagnostics | Tool reported as not installed | Shell hook not active | Live credentials do not match active profile | OAuth flow fails or times out | Keyring not available (Linux) | Permission errors | Backup restore did not switch the active profile | Non-interactive mode fails in CI | `aisw remove` refuses: profile is referenced by a context | `aisw add` refuses: key or account already exists | `aisw add` refuses: API key contains a control character | `aisw use --all` exits non-zero | `aisw use gemini ... --state-mode shared` fails | `aisw use codex ... --state-mode shared` fails for ChatGPT auth | Config lock timeout | Workspace guard blocked an agent launch | Still blocked? | Codex is signed in, but `--from-live` finds no credentials
+Headings: Quick diagnostics | DeepSeek Harness | Tool reported as not installed | Shell hook not active | Live credentials do not match active profile | OAuth flow fails or times out | Keyring not available (Linux) | Permission errors | Backup restore did not switch the active profile | Non-interactive mode fails in CI | `aisw remove` refuses: profile is referenced by a context | `aisw add` refuses: key or account already exists | `aisw add` refuses: API key contains a control character | `aisw use --all` exits non-zero | `aisw use gemini ... --state-mode shared` fails | `aisw use codex ... --state-mode shared` fails for ChatGPT auth | Config lock timeout | Workspace guard blocked an agent launch | Still blocked? | Codex is signed in, but `--from-live` finds no credentials
 Common queries: aisw troubleshooting | aisw shell hook not working | aisw tool not found | aisw antigravity OAuth import | aisw keyring not available | claude code credentials not switching | codex cli account not changing | workspace guard blocked launch

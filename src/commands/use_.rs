@@ -367,7 +367,7 @@ pub(crate) fn resolve_profile_switch_request(
     })
 }
 
-fn validate_state_mode_support(
+pub(crate) fn validate_state_mode_support(
     tool: Tool,
     profile_name: &str,
     profile_meta: &ProfileMeta,
@@ -376,6 +376,9 @@ fn validate_state_mode_support(
     user_home: &Path,
 ) -> Result<()> {
     let profile_store = ProfileStore::new(home);
+    if tool == Tool::Deepseek {
+        auth::deepseek::resolve(&profile_store, profile_name)?;
+    }
     if tool == Tool::Codex && state_mode == StateMode::Shared {
         let classification = auth::codex::classify_profile(
             &profile_store,
@@ -516,6 +519,11 @@ pub(crate) fn apply_resolved_profile_switch(
                     &resolved.profile_name,
                     &gemini_dir,
                 )?,
+            }
+        }
+        Tool::Deepseek => {
+            if !auth::deepseek::matches(&profile_store, &resolved.profile_name, user_home)? {
+                warnings.push("Activate DSH_HOME with the aisw shell hook or --emit-env before starting a fresh dsh web --port 0.".into());
             }
         }
         Tool::Antigravity => match resolved.profile_meta.auth_method {
@@ -678,6 +686,10 @@ fn shell_env_lines(
                 AuthMethod::OAuth => vec![crate::auth::files::unset_line("GEMINI_API_KEY")],
             }
         }
+        Tool::Deepseek => vec![auth::deepseek::export(
+            profile_store,
+            &resolved.profile_name,
+        )?],
         Tool::Antigravity => match resolved.profile_meta.auth_method {
             AuthMethod::ApiKey => vec![crate::auth::files::export_line(
                 "GEMINI_API_KEY",
@@ -736,6 +748,7 @@ fn maybe_sync_active_profile_before_switch(
                 user_home,
             )?;
         }
+        Tool::Deepseek => {}
         Tool::Antigravity => {
             let _ = auth::antigravity::sync_profile_from_live_if_same_identity(
                 profile_store,
@@ -790,7 +803,11 @@ fn print_switch_summary(resolved: &ResolvedProfileSwitch, home: &Path, user_home
     }
     output::print_blank_line();
     output::print_effects_header();
-    if resolved.tool == Tool::Claude && resolved.profile_meta.auth_method == AuthMethod::ApiKey {
+    if resolved.tool == Tool::Deepseek {
+        output::print_effect("Use the shell hook or --emit-env to select DSH_HOME. Start a fresh dsh web --port 0 and check the account before sending a prompt.");
+    } else if resolved.tool == Tool::Claude
+        && resolved.profile_meta.auth_method == AuthMethod::ApiKey
+    {
         output::print_effect("Use the shell hook or --emit-env to supply ANTHROPIC_API_KEY to Claude; direct use cannot change the parent shell.");
     } else {
         output::print_effect("Live tool configuration updated.");
@@ -811,7 +828,7 @@ fn print_switch_summary(resolved: &ResolvedProfileSwitch, home: &Path, user_home
                 "Codex will keep shared local state and only switch account credentials."
             }
             (Tool::Gemini, _) => unreachable!(),
-            (Tool::Antigravity, _) => unreachable!(),
+            (Tool::Antigravity | Tool::Deepseek, _) => unreachable!(),
         });
     }
     if resolved.backup_on_switch {
@@ -1127,6 +1144,7 @@ fn extract_switch_identity(profile_store: &ProfileStore, tool: Tool, name: &str)
         Tool::Claude => ".credentials.json",
         Tool::Codex => "auth.json",
         Tool::Gemini => "oauth_creds.json",
+        Tool::Deepseek => return None,
         Tool::Antigravity => "keyring-secret.json",
     };
 

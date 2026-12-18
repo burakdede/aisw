@@ -14,10 +14,12 @@
 </p>
 
 `aisw` saves named profiles for **Claude Code**, **Codex CLI**, **Antigravity CLI**
-(`agy`) and **Gemini CLI**. Switch one agent or all four together. `aisw` stores
+(`agy`) and **Gemini CLI**. Switch one agent or group profiles in a context. `aisw` stores
 profiles locally and runs without a proxy or telemetry.
 
 [Install](#install) · [Quick start](#quick-start) · [Switch multiple agents](#switch-multiple-agents) · [Set up the guard](#guard-a-repository)
+
+**DeepSeek Harness (unreleased)** supports separate browser and API-key profiles in this branch. With the shell hook enabled, run `aisw add deepseek work`, `aisw use deepseek work`, then `dsh web --port 0`. Confirm the account in the new tab before sending a prompt. See [setup, key storage and recovery](docs/adding-profiles.md#deepseek-harness).
 
 ## Catch the wrong account before launch
 

@@ -172,7 +172,11 @@ pub(crate) fn run_inner(args: RemoveArgs, home: &Path, confirmed: bool) -> Resul
     output::print_kv("Was active", if is_active { "yes" } else { "no" });
     output::print_blank_line();
     output::print_effects_header();
-    output::print_effect("Stored profile files deleted.");
+    if args.tool == Tool::Deepseek {
+        output::print_effect("Unlinked the Harness home. Its credentials and history remain on disk. Sign out or revoke unused keys separately.");
+    } else {
+        output::print_effect("Stored profile files deleted.");
+    }
     output::print_effect("Backup created before deletion.");
     if is_active {
         output::print_effect("Active profile cleared.");

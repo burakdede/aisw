@@ -500,6 +500,22 @@ fn guard(args: WorkspaceGuardArgs, home: &Path) -> Result<()> {
 
 fn check(args: WorkspaceCheckArgs, home: &Path) -> Result<()> {
     let mode = guard_mode(home)?;
+    if args.tool == Some(Tool::Deepseek) {
+        let config = ConfigStore::new(home).load()?;
+        if let Some(name) = config.active_for(Tool::Deepseek) {
+            if args.dsh_override {
+                bail!("Cannot verify an overridden Harness route. Start 'dsh web --port 0' without --patch or --public-url.");
+            }
+            let user = crate::runtime::user_home().context("could not determine home directory")?;
+            if !crate::auth::deepseek::matches(
+                &crate::profile::ProfileStore::new(home),
+                name,
+                &user,
+            )? {
+                bail!("DSH_HOME differs from the selected profile. Run 'aisw use deepseek {name}' with the shell hook first.");
+            }
+        }
+    }
     let cwd = std::env::current_dir().context("could not determine current directory")?;
     let status = collect_workspace_status(home, &cwd)?;
 

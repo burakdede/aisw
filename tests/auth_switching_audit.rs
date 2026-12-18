@@ -1040,3 +1040,491 @@ fn antigravity_restores_mac_envelopes_as_plain_go_credentials_without_identity()
     assert_eq!(live, payload);
     assert_eq!(agy_status(&env)["active_profile_applied"], true);
 }
+
+#[cfg(unix)]
+mod deepseek {
+    use super::*;
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    use std::path::Path;
+
+    fn grant(identity: &str) -> String {
+        format!("version: 1\nrecords:\n  deepseek-account-platform/default:\n    kind: grant\n    payload:\n      version: 1\n      token: mock-secret-{identity}\n      issuer: https://platform.deepseek.com\n  client-connection/browser-session:\n    kind: grant\n    payload: {{secret: mock-secret-browser}}\n")
+    }
+
+    fn register(env: &TestEnv, name: &str) -> PathBuf {
+        let home = env.fake_home.join(format!("Harness '{name}'"));
+        fs::create_dir(&home).unwrap();
+        let file = home.join(".credentials.yaml");
+        fs::write(&file, grant(name)).unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+        let output = env
+            .cmd()
+            .env("DSH_HOME", &home)
+            .args(["add", "deepseek", name, "--from-live", "--json"])
+            .assert()
+            .success()
+            .get_output()
+            .clone();
+        assert!(!String::from_utf8_lossy(&output.stdout).contains("mock-secret"));
+        home
+    }
+
+    fn check_no_secrets(dir: &Path) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                check_no_secrets(&path);
+            } else {
+                assert!(
+                    !String::from_utf8_lossy(&fs::read(&path).unwrap()).contains("mock-secret"),
+                    "{}",
+                    path.display()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn fresh_launches_follow_grants_across_context_and_all_switches() {
+        let env = TestEnv::new();
+        env.add_script_tool(
+            "dsh",
+            r#"#!/bin/sh
+if [ "$1" = --version ]; then echo 0.3.0-rc.4; exit; fi
+sed -n 's/^ *token: mock-secret-//p' "$DSH_HOME/.credentials.yaml"
+"#,
+        );
+        let personal = register(&env, "personal");
+        let work = register(&env, "work");
+        let patch = work.join("profiles/web");
+        fs::create_dir_all(&patch).unwrap();
+        fs::write(patch.join("cordis.patch.yml"),"- id: ui-settings-general\n  name: '@deepseek-ai/dsh-client-ui-settings-general'\n  config:\n    welcomeNoticeVersion: 2026-09-28.1\n").unwrap();
+        let out = env
+            .run_shell_script(
+                "bash",
+                r#"
+set -e
+eval "$(aisw shell-hook bash)"
+aisw use deepseek personal >/dev/null
+dsh web
+aisw context create business --deepseek work >/dev/null
+aisw context use business >/dev/null
+dsh web
+aisw use --all --profile personal >/dev/null
+dsh web
+"#,
+            )
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout).trim(),
+            "personal\nwork\npersonal"
+        );
+        env.cmd()
+            .args(["rename", "deepseek", "personal", "private"])
+            .assert()
+            .success();
+        let status = env
+            .cmd()
+            .env("DSH_HOME", &personal)
+            .args(["status", "--tool", "deepseek", "--json"])
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone();
+        let row = &serde_json::from_slice::<serde_json::Value>(&status).unwrap()[0];
+        assert_eq!(row["active_profile"], "private");
+        assert_eq!(row["active_profile_applied"], true);
+        env.cmd()
+            .args(["use", "deepseek", "work"])
+            .assert()
+            .success();
+        env.cmd()
+            .args(["remove", "deepseek", "private", "--yes"])
+            .assert()
+            .success();
+        assert_eq!(
+            fs::read_to_string(personal.join(".credentials.yaml")).unwrap(),
+            grant("personal")
+        );
+        assert_eq!(
+            fs::read_to_string(work.join(".credentials.yaml")).unwrap(),
+            grant("work")
+        );
+        assert!(env.aisw_home.join("backups").is_dir());
+        check_no_secrets(&env.aisw_home);
+    }
+
+    #[test]
+    fn invalidated_grant_blocks_launch_and_keeps_mixed_context_atomic() {
+        let env = TestEnv::new();
+        env.add_fake_tool("dsh", "0.3.0-rc.4");
+        env.add_fake_tool("gemini", "0.73.0");
+        let work = register(&env, "work");
+        register(&env, "personal");
+        env.cmd()
+            .args(["add", "gemini", "work", "--api-key", "fake-gemini"])
+            .assert()
+            .success();
+        env.cmd()
+            .args([
+                "context",
+                "create",
+                "business",
+                "--gemini",
+                "work",
+                "--deepseek",
+                "work",
+            ])
+            .assert()
+            .success();
+        let before = fs::read(env.aisw_home.join("config.json")).unwrap();
+        let file = work.join(".credentials.yaml");
+        for changed in [
+            grant("replacement"),
+            "version: 1\nrecords: {}\n".into(),
+            "version: 1\nrecords: [mock-secret-broken".into(),
+            format!(
+                "{}refs:\n  DEEPSEEK_API_KEY: mock-secret-other\n",
+                grant("work")
+            ),
+        ] {
+            fs::write(&file, changed).unwrap();
+            for args in [
+                &["context", "use", "business", "--emit-env"][..],
+                &["use", "--all", "--profile", "work", "--emit-env"],
+                &["use", "deepseek", "work", "--emit-env"],
+            ] {
+                let output = env.cmd().args(args).assert().failure().get_output().clone();
+                assert!(
+                    output.stdout.is_empty(),
+                    "a failed switch must not emit shell code"
+                );
+                assert!(!String::from_utf8_lossy(&output.stderr).contains("mock-secret"));
+                assert_eq!(fs::read(env.aisw_home.join("config.json")).unwrap(), before);
+                assert!(!env.fake_home.join(".gemini/.env").exists());
+            }
+        }
+        fs::write(&file, grant("work")).unwrap();
+        env.cmd()
+            .args(["use", "deepseek", "work"])
+            .assert()
+            .success();
+        fs::remove_file(&file).unwrap();
+        env.cmd()
+            .env("DSH_HOME", &work)
+            .args(["workspace", "check", "--tool", "deepseek"])
+            .assert()
+            .failure()
+            .stderr(contains("No DeepSeek browser grant"));
+        let status = env
+            .cmd()
+            .env("DSH_HOME", &work)
+            .args(["status", "--tool", "deepseek", "--json"])
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&status).unwrap()[0]
+                ["live_state_diagnostic"],
+            "inspection_failed"
+        );
+    }
+
+    #[test]
+    fn conflicting_sources_and_symlinks_never_select_a_new_payer() {
+        let env = TestEnv::new();
+        let work = register(&env, "work");
+        register(&env, "personal");
+        let before = fs::read(env.aisw_home.join("config.json")).unwrap();
+        let args = ["use", "deepseek", "work", "--emit-env"];
+        for key in ["DEEPSEEK_API_KEY", "DEEPSEEK_BASE_URL", "DSH_WEB_URL"] {
+            env.cmd()
+                .args(args)
+                .env(key, "override")
+                .assert()
+                .failure()
+                .stderr(contains(key));
+        }
+        for root in [&work, &env.fake_home] {
+            let file = root.join(".env");
+            fs::write(&file, "export DEEPSEEK_API_KEY=override\n").unwrap();
+            env.cmd()
+                .current_dir(&env.fake_home)
+                .args(args)
+                .assert()
+                .failure()
+                .stderr(contains("Conflicting"));
+            assert_eq!(
+                fs::read_to_string(&file).unwrap(),
+                "export DEEPSEEK_API_KEY=override\n"
+            );
+            fs::remove_file(file).unwrap();
+        }
+        let patch = work.join("profiles/web/cordis.patch.yml");
+        fs::create_dir_all(patch.parent().unwrap()).unwrap();
+        fs::write(
+            &patch,
+            "- id: credentials-local\n  config: {path: /other}\n",
+        )
+        .unwrap();
+        env.cmd()
+            .args(args)
+            .assert()
+            .failure()
+            .stderr(contains("Custom Harness patch"));
+        fs::remove_file(patch).unwrap();
+        let file = work.join(".credentials.yaml");
+        let other = work.join("other");
+        fs::rename(&file, &other).unwrap();
+        symlink(&other, &file).unwrap();
+        env.cmd()
+            .args(args)
+            .assert()
+            .failure()
+            .stderr(contains("symlink"));
+        assert_eq!(fs::read(env.aisw_home.join("config.json")).unwrap(), before);
+    }
+
+    #[test]
+    fn native_login_uses_dedicated_home_and_never_relays_browser_tokens() {
+        let env = TestEnv::new();
+        let original = register(&env, "personal");
+        env.add_script_tool(
+            "dsh",
+            &format!(
+                r#"#!/bin/sh
+[ "$*" = "web --host 127.0.0.1 --port 0" ] || exit 3
+[ "$DSH_HOME" = "$HOME/.dsh-aisw/work" ] || exit 4
+echo 'mock-secret-browser' >&2
+echo 'mock-secret-browser'
+umask 077
+/bin/cat > "$DSH_HOME/tmp" <<'GRANT'
+{}
+GRANT
+/bin/mv "$DSH_HOME/tmp" "$DSH_HOME/.credentials.yaml"
+"#,
+                grant("work")
+            ),
+        );
+        let output = env
+            .cmd()
+            .env("DSH_HOME", &original)
+            .args(["add", "deepseek", "work", "--json"])
+            .assert()
+            .success()
+            .get_output()
+            .clone();
+        for channel in [output.stderr, output.stdout] {
+            assert!(!String::from_utf8_lossy(&channel).contains("mock-secret"));
+        }
+        assert_eq!(
+            fs::read_to_string(original.join(".credentials.yaml")).unwrap(),
+            grant("personal")
+        );
+        let config: serde_json::Value =
+            serde_json::from_slice(&fs::read(env.aisw_home.join("config.json")).unwrap()).unwrap();
+        assert_eq!(config["active"]["deepseek"], "personal");
+        let out = env
+            .run_shell_script(
+                "bash",
+                r#"
+eval "$(aisw shell-hook bash)"
+aisw use deepseek work >/dev/null || exit 1
+dsh web --patch /override.yml
+"#,
+            )
+            .unwrap();
+        assert!(!out.status.success());
+        assert!(String::from_utf8_lossy(&out.stderr).contains("without --patch"));
+        check_no_secrets(&env.aisw_home);
+    }
+
+    #[test]
+    fn failed_backup_leaves_previous_shell_and_active_profile_untouched() {
+        let env = TestEnv::new();
+        register(&env, "work");
+        register(&env, "personal");
+        let out = env
+            .run_shell_script(
+                "bash",
+                r#"
+set -e
+eval "$(aisw shell-hook bash)"
+aisw use deepseek personal >/dev/null
+old=$DSH_HOME
+cp "$AISW_HOME/config.json" "$HOME/before"
+mv "$AISW_HOME/backups" "$HOME/saved"
+touch "$AISW_HOME/backups"
+if aisw use deepseek work; then exit 99; fi
+test "$DSH_HOME" = "$old"
+cmp "$HOME/before" "$AISW_HOME/config.json"
+"#,
+            )
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    #[test]
+    fn api_key_and_browser_round_trip_with_no_credential_in_exports_or_backups() {
+        let env = TestEnv::new();
+        env.add_script_tool(
+            "dsh",
+            r#"#!/bin/sh
+if [ "$1" = --version ]; then echo 0.3.0-rc.4; exit; fi
+if grep -q 'mock-secret-api' "$DSH_HOME/.credentials.yaml"; then echo api
+elif grep -q 'mock-secret-work' "$DSH_HOME/.credentials.yaml"; then echo browser
+else exit 7; fi
+"#,
+        );
+        register(&env, "work");
+        let add = env
+            .cmd()
+            .args(["add", "deepseek", "billing", "--api-key-stdin", "--json"])
+            .write_stdin("mock-secret-api\n")
+            .assert()
+            .success()
+            .get_output()
+            .clone();
+        assert!(!String::from_utf8_lossy(&add.stdout).contains("mock-secret"));
+        let file = env.fake_home.join(".dsh-aisw/billing/.credentials.yaml");
+        env.assert_file_is_600(&file);
+        let before = fs::read(&file).unwrap();
+        env.cmd()
+            .args(["add", "deepseek", "copy", "--from-env"])
+            .env("DEEPSEEK_API_KEY", "mock-secret-api")
+            .assert()
+            .failure()
+            .stderr(contains("already linked"));
+        assert!(!env
+            .fake_home
+            .join(".dsh-aisw/copy/.credentials.yaml")
+            .exists());
+        env.cmd()
+            .args(["add", "deepseek", "third", "--from-env"])
+            .env("DEEPSEEK_API_KEY", "mock-secret-third")
+            .assert()
+            .success();
+        let out = env
+            .run_shell_script(
+                "bash",
+                r#"
+set -e
+eval "$(aisw shell-hook bash)"
+for profile in work billing work; do
+  aisw use deepseek "$profile" >/dev/null
+  dsh web
+done
+"#,
+            )
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout).trim(),
+            "browser\napi\nbrowser"
+        );
+        let exports = env.output(&["use", "deepseek", "billing", "--emit-env"]);
+        assert_eq!(
+            String::from_utf8(exports.stdout).unwrap(),
+            format!("export DSH_HOME='{}'\n", file.parent().unwrap().display())
+        );
+        assert_eq!(fs::read(&file).unwrap(), before);
+        fs::write(&file, grant("replacement")).unwrap();
+        env.cmd()
+            .args(["use", "deepseek", "billing", "--emit-env"])
+            .assert()
+            .failure()
+            .stdout("");
+        check_no_secrets(&env.aisw_home);
+    }
+
+    #[test]
+    fn key_binding_survives_rename_removal_restore_and_native_reimport() {
+        let env = TestEnv::new();
+        env.add_fake_tool("dsh", "0.3.0-rc.4");
+        env.cmd()
+            .args([
+                "add",
+                "deepseek",
+                "billing",
+                "--api-key",
+                "mock-secret-original",
+            ])
+            .assert()
+            .success();
+        let home = env.fake_home.join(".dsh-aisw/billing");
+        let file = home.join(".credentials.yaml");
+        let original = fs::read(&file).unwrap();
+        env.cmd()
+            .args(["rename", "deepseek", "billing", "team"])
+            .assert()
+            .success();
+        let removed = env
+            .cmd()
+            .args(["remove", "deepseek", "team", "--yes", "--json"])
+            .assert()
+            .success()
+            .get_output()
+            .clone();
+        let result: serde_json::Value = serde_json::from_slice(&removed.stdout).unwrap();
+        let id = result["result"]["backup_ids"][0].as_str().unwrap();
+        assert_eq!(fs::read(&file).unwrap(), original);
+        env.cmd()
+            .args(["backup", "restore", id, "--yes"])
+            .assert()
+            .success();
+        env.cmd()
+            .args(["use", "deepseek", "team", "--emit-env"])
+            .assert()
+            .success()
+            .stdout(format!("export DSH_HOME='{}'\n", home.display()));
+        env.cmd()
+            .args(["remove", "deepseek", "team", "--yes", "--force"])
+            .assert()
+            .success();
+        env.cmd()
+            .env("DSH_HOME", &home)
+            .args(["add", "deepseek", "linked", "--from-live", "--json"])
+            .assert()
+            .success()
+            .stdout(contains("api_key"));
+        assert_eq!(fs::read(&file).unwrap(), original);
+        check_no_secrets(&env.aisw_home);
+    }
+
+    #[test]
+    fn redirected_parent_of_managed_key_home_blocks_activation() {
+        let env = TestEnv::new();
+        env.add_fake_tool("dsh", "0.3.0-rc.4");
+        env.cmd()
+            .args(["add", "deepseek", "billing", "--api-key-stdin"])
+            .write_stdin("mock-secret-original")
+            .assert()
+            .success();
+        let parent = env.fake_home.join(".dsh-aisw");
+        let moved = env.fake_home.join("moved");
+        fs::rename(&parent, &moved).unwrap();
+        symlink(&moved, &parent).unwrap();
+        env.cmd()
+            .args(["use", "deepseek", "billing", "--emit-env"])
+            .assert()
+            .failure()
+            .stdout("")
+            .stderr(contains("symlink"));
+    }
+}

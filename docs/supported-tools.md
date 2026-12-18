@@ -5,7 +5,7 @@ description: Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI support mat
 
 # Supported tools
 
-`aisw` supports four AI coding agent CLIs:
+The released CLI supports four tools. DeepSeek Harness is under verification for the next release.
 
 | Tool | Binary | Auth methods | macOS | Linux | Windows |
 |---|---|---|---|---|---|
@@ -13,6 +13,7 @@ description: Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI support mat
 | Codex CLI | `codex` | OAuth, API key | Full | Full | Full |
 | Antigravity CLI | `agy` | OAuth, API key | Full | Full | Full |
 | <a href="https://github.com/google-gemini/gemini-cli"><img class="tool-logo" src="https://cdn.simpleicons.org/googlegemini/8E75B2" alt="" aria-hidden="true"> Gemini CLI</a> | `gemini` | Enterprise auth, Vertex AI, API key | Full* | Full* | Full* |
+| DeepSeek Harness (unreleased) | `dsh` | Browser or API key in separate homes | Local probe | Pending | Pending |
 
 The colored marks identify the upstream products; the links point to their
 official product or project pages.

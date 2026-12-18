@@ -68,6 +68,16 @@ agy() {
   command aisw workspace check --tool antigravity || return $?
   command agy \"$@\"
 }
+dsh() {
+  local __aisw_arg __aisw_route=''
+  for __aisw_arg in \"$@\"; do
+    case \"$__aisw_arg\" in
+      --patch|--patch=*|--public-url|--public-url=*) __aisw_route=--dsh-override ;;
+    esac
+  done
+  command aisw workspace check --tool deepseek ${__aisw_route:+$__aisw_route} || return $?
+  command dsh \"$@\"
+}
 __aisw_install_prompt_hook
 ";
 
@@ -133,6 +143,15 @@ function agy
   command aisw workspace check --tool antigravity
   or return $status
   command agy $argv
+end
+function dsh
+  set -l route
+  if string match -qr -- '^--(patch|public-url)(=|$)' $argv
+    set route --dsh-override
+  end
+  command aisw workspace check --tool deepseek $route
+  or return $status
+  command dsh $argv
 end
 ";
 
@@ -228,6 +247,14 @@ function global:agy {
   & (__aisw_bin) workspace check --tool antigravity
   if ($LASTEXITCODE -ne 0) { return }
   & (__aisw_get_command_path 'agy') @ArgsRest
+}
+function global:dsh {
+  param([Parameter(ValueFromRemainingArguments = $true)][string[]]$ArgsRest)
+  $route = @()
+  if ($ArgsRest -match '^--(patch|public-url)(=|$)') { $route = @('--dsh-override') }
+  & (__aisw_bin) workspace check --tool deepseek @route
+  if ($LASTEXITCODE -ne 0) { return }
+  & (__aisw_get_command_path 'dsh') @ArgsRest
 }
 "#;
 

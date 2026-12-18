@@ -44,11 +44,17 @@ where
 
 fn create(args: ContextCreateArgs, home: &Path) -> Result<()> {
     validate_profile_name(&args.context_name)?;
-    let profiles = profile_map_from_options(args.claude, args.codex, args.gemini, args.antigravity);
+    let profiles = profile_map_from_options(
+        args.claude,
+        args.codex,
+        args.gemini,
+        args.antigravity,
+        args.deepseek,
+    );
     if profiles.is_empty() {
         bail!(
             "context create requires at least one tool mapping.\n  \
-             Re-run with one or more of: --claude <profile>, --codex <profile>, --gemini <profile>, --antigravity <profile>"
+             Re-run with one or more of: --claude <profile>, --codex <profile>, --gemini <profile>, --antigravity <profile>, --deepseek <profile>"
         );
     }
 
@@ -155,11 +161,17 @@ fn set(args: ContextSetArgs, home: &Path) -> Result<()> {
                 name: args.context_name.clone(),
             })?;
 
-    let updates = profile_map_from_options(args.claude, args.codex, args.gemini, args.antigravity);
+    let updates = profile_map_from_options(
+        args.claude,
+        args.codex,
+        args.gemini,
+        args.antigravity,
+        args.deepseek,
+    );
     if updates.is_empty() {
         bail!(
             "context set requires at least one mapping.\n  \
-             Re-run with one or more of: --claude <profile>, --codex <profile>, --gemini <profile>, --antigravity <profile>"
+             Re-run with one or more of: --claude <profile>, --codex <profile>, --gemini <profile>, --antigravity <profile>, --deepseek <profile>"
         );
     }
     ensure_profiles_exist(&config, &updates)?;
@@ -216,6 +228,7 @@ fn unset(args: ContextUnsetArgs, home: &Path) -> Result<()> {
         (Tool::Codex, args.codex),
         (Tool::Gemini, args.gemini),
         (Tool::Antigravity, args.antigravity),
+        (Tool::Deepseek, args.deepseek),
     ] {
         if selected {
             changed = true;
@@ -225,7 +238,7 @@ fn unset(args: ContextUnsetArgs, home: &Path) -> Result<()> {
     if !changed {
         bail!(
             "context unset requires at least one tool flag.\n  \
-             Re-run with one or more of: --claude, --codex, --gemini, --antigravity"
+             Re-run with one or more of: --claude, --codex, --gemini, --antigravity, --deepseek"
         );
     }
     if profiles.is_empty() {
@@ -427,6 +440,7 @@ fn profile_map_from_options(
     codex: Option<String>,
     gemini: Option<String>,
     antigravity: Option<String>,
+    deepseek: Option<String>,
 ) -> HashMap<Tool, String> {
     let mut profiles = HashMap::new();
     if let Some(profile) = claude {
@@ -437,6 +451,9 @@ fn profile_map_from_options(
     }
     if let Some(profile) = gemini {
         profiles.insert(Tool::Gemini, profile);
+    }
+    if let Some(profile) = deepseek {
+        profiles.insert(Tool::Deepseek, profile);
     }
     if let Some(profile) = antigravity {
         profiles.insert(Tool::Antigravity, profile);
@@ -487,37 +504,14 @@ fn resolve_context_switches(
         } else {
             StateMode::Isolated
         };
-        let profile_store = crate::profile::ProfileStore::new(home);
-        if tool == Tool::Codex && state_mode == StateMode::Shared {
-            let classification = auth::codex::classify_profile(
-                &profile_store,
-                profile_name,
-                profile_meta.auth_method,
-                profile_meta.credential_backend,
-            )?;
-            if classification.is_chatgpt_managed() {
-                return Err(AiswError::UnsupportedCodexSharedChatgptAuthSwitch {
-                    profile: profile_name.to_owned(),
-                    imported_bootstrap: classification.is_imported_bootstrap(),
-                }
-                .into());
-            }
-        }
-        if tool == Tool::Claude && state_mode == StateMode::Isolated {
-            let classification = auth::claude::classify_profile(
-                user_home,
-                &profile_store,
-                profile_name,
-                profile_meta.auth_method,
-                profile_meta.credential_backend,
-            )?;
-            if classification.blocks_isolated_mode() {
-                return Err(AiswError::UnsupportedClaudeMacosOauthIsolation {
-                    profile: profile_name.to_owned(),
-                }
-                .into());
-            }
-        }
+        crate::commands::use_::validate_state_mode_support(
+            tool,
+            profile_name,
+            &profile_meta,
+            state_mode,
+            home,
+            user_home,
+        )?;
 
         switches.push(ResolvedProfileSwitch {
             tool,
@@ -588,6 +582,7 @@ pub(crate) fn snapshot_live_state_for_context(
                     dir,
                 }
             }
+            Tool::Deepseek => continue,
             Tool::Antigravity if switch.profile_meta.auth_method == AuthMethod::ApiKey => {
                 let path = auth::antigravity::live_app_dir(user_home).join("settings.json");
                 crate::live_apply::validate_live_path(user_home, &path)?;
@@ -715,6 +710,7 @@ fn normalized_profiles_json(profiles: &ContextProfiles) -> serde_json::Value {
         "codex": profiles.get(Tool::Codex),
         "gemini": profiles.get(Tool::Gemini),
         "antigravity": profiles.get(Tool::Antigravity),
+        "deepseek": profiles.get(Tool::Deepseek),
     })
 }
 
@@ -780,6 +776,7 @@ mod tests {
                     codex: None,
                     gemini: None,
                     antigravity: None,
+                    deepseek: None,
                     json: true,
                 }),
             },

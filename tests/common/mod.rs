@@ -151,6 +151,10 @@ impl TestEnv {
             .env_remove("AISW_SHELL")
             .env_remove("FISH_VERSION")
             .env_remove("CODEX_HOME")
+            .env_remove("DSH_HOME")
+            .env_remove("DEEPSEEK_BASE_URL")
+            .env_remove("DEEPSEEK_API_KEY")
+            .env_remove("DSH_WEB_URL")
             .env_remove("XDG_CONFIG_HOME")
             .env_remove("XDG_DATA_HOME")
             .env_remove("AISW_SECURITY_BIN")
@@ -203,7 +207,9 @@ impl TestEnv {
         cmd.env("AISW_TEST_USER_HOME", &self.fake_home);
         cmd.env("AISW_KEYRING_TEST_DIR", self.fake_home.join("keychain"));
         cmd.env_remove("CLAUDE_CONFIG_DIR");
-        cmd.env_remove("CODEX_HOME");
+        for key in ["CODEX_HOME", "DSH_HOME", "DSH_WEB_URL", "DEEPSEEK_API_KEY"] {
+            cmd.env_remove(key);
+        }
         cmd.env_remove("XDG_CONFIG_HOME");
         cmd.env_remove("XDG_DATA_HOME");
         cmd.env_remove("AISW_SECURITY_BIN");
@@ -294,6 +300,10 @@ impl TestEnv {
             .env("AISW_KEYRING_TEST_DIR", self.fake_home.join("keychain"))
             .env_remove("CLAUDE_CONFIG_DIR")
             .env_remove("CODEX_HOME")
+            .env_remove("DSH_HOME")
+            .env_remove("DEEPSEEK_BASE_URL")
+            .env_remove("DEEPSEEK_API_KEY")
+            .env_remove("DSH_WEB_URL")
             .env_remove("XDG_CONFIG_HOME")
             .env_remove("XDG_DATA_HOME")
             .env_remove("AISW_SECURITY_BIN")

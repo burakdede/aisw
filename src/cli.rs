@@ -7,7 +7,7 @@ use crate::types::{StateMode, Tool};
 #[derive(Parser, Debug)]
 #[command(
     name = "aisw",
-    about = "Manage multiple accounts for Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI",
+    about = "Manage multiple accounts for Claude Code, Codex CLI, Antigravity CLI, Gemini CLI, and DeepSeek Harness",
     long_about = None,
     version,
     propagate_version = true,
@@ -336,6 +336,9 @@ pub enum WorkspaceGuardMode {
 
 #[derive(Args, Debug)]
 pub struct WorkspaceCheckArgs {
+    #[arg(long, hide = true)]
+    pub dsh_override: bool,
+
     #[arg(long)]
     pub tool: Option<Tool>,
 
@@ -510,6 +513,10 @@ pub struct ContextCreateArgs {
     #[arg(long, value_name = "PROFILE")]
     pub antigravity: Option<String>,
 
+    /// DeepSeek Harness profile
+    #[arg(long, value_name = "PROFILE")]
+    pub deepseek: Option<String>,
+
     /// Output result as JSON
     #[arg(long)]
     pub json: bool,
@@ -566,6 +573,10 @@ pub struct ContextSetArgs {
     #[arg(long, value_name = "PROFILE")]
     pub antigravity: Option<String>,
 
+    /// DeepSeek Harness profile
+    #[arg(long, value_name = "PROFILE")]
+    pub deepseek: Option<String>,
+
     /// Output result as JSON
     #[arg(long)]
     pub json: bool,
@@ -591,6 +602,10 @@ pub struct ContextUnsetArgs {
     /// Remove the Antigravity mapping
     #[arg(long)]
     pub antigravity: bool,
+
+    /// Remove the DeepSeek mapping
+    #[arg(long)]
+    pub deepseek: bool,
 
     /// Output result as JSON
     #[arg(long)]

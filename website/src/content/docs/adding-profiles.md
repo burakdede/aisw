@@ -26,8 +26,45 @@ head:
 aisw add <tool> <profile> [--api-key KEY] [--from-env] [--from-live] [--label TEXT] [--credential-backend file|system-keyring] [--set-active]
 ```
 
-`<tool>` is one of: `claude`, `codex`, `gemini`, `antigravity`.
+`<tool>` is one of: `claude`, `codex`, `gemini`, `antigravity`, `deepseek`.
 `<profile>` is any identifier you choose: `work`, `personal`, `client-acme`, `ci`.
+
+## DeepSeek Harness
+
+**Unreleased.** Check that `aisw add --help` includes `deepseek`. Install the [official Harness CLI](https://github.com/deepseek-ai/deepseek-harness) on your PATH, then enable the [shell hook](/aisw/shell-integration/). Reload the hook after upgrading. The storage probe targets `@deepseek-ai/dsh@0.3.0-rc.4`.
+
+### Browser accounts
+
+Run these commands separately. Complete each login in the browser and check which account you are authorizing. The local sign-in server stops when the grant is saved.
+
+```sh
+aisw add deepseek personal
+aisw add deepseek work
+aisw use deepseek work
+aisw status --tool deepseek
+dsh web --port 0
+```
+
+Check the account and billing route in the new tab before submitting work. Exit that server, run `aisw use deepseek personal`, then start `dsh web --port 0` again. To group accounts, use `aisw context create office --deepseek work` and `aisw context use office`. Open tabs keep their original accounts.
+
+### API keys
+
+Keep each key in its own home. Prefer stdin over `--api-key`, which can expose a key in process lists and command history. In a POSIX shell with a key already in the environment, run
+
+```sh
+aisw add deepseek billing --from-env
+unset DEEPSEEK_API_KEY
+aisw use deepseek billing
+dsh web --port 0
+```
+
+Alternatively, pipe the output of a secret manager to `aisw add deepseek billing --api-key-stdin`. Select the official DeepSeek API route in Harness. API usage can incur charges. A browser grant and an API key must never share a managed home.
+
+### Existing logins and retention
+
+`aisw add deepseek work --from-live` links the current `DSH_HOME` (default `~/.dsh`) and records it as active. New logins and keys use `~/.dsh-aisw/<original-name>`. Credentials are in the native plaintext `.credentials.yaml` (mode 600 on Unix). Protect that directory. Settings and history follow the home. A renamed profile keeps the same directory.
+
+Removal unlinks the profile. It leaves the native credentials and history in place. Sign out or revoke unused keys separately. Backups restore the link and fingerprint only. See [DeepSeek troubleshooting](troubleshooting.md#deepseek-harness) and the [account switching guide](https://aiswitcher.dev/guides/deepseek-harness/switch-accounts/).
 
 ## Choose an input path
 

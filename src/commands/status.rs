@@ -153,6 +153,7 @@ fn assess_live_state(
                 &user_home.join(".gemini"),
             )?,
         },
+        Tool::Deepseek => auth::deepseek::matches(profile_store, profile_name, user_home)?,
         Tool::Antigravity => auth::antigravity::live_state_matches(
             profile_store,
             profile_name,
@@ -348,7 +349,7 @@ fn collect_active_profile_status(
                 .to_owned(),
             );
         }
-        Tool::Gemini => {}
+        Tool::Gemini | Tool::Deepseek => {}
     }
 
     let overridden_claude_oauth = tool == Tool::Claude
@@ -527,6 +528,15 @@ fn status_message(s: &ToolStatus) -> &'static str {
     }
     if !s.permissions_ok {
         return "credentials present \u{2014} permissions too broad!";
+    }
+    if s.tool == Tool::Deepseek {
+        return match s.active_profile_applied {
+            Some(true) => {
+                "local credential matches. Confirm the account in a fresh dsh web --port 0 session"
+            }
+            Some(false) => "DSH_HOME differs. Use the shell hook or --emit-env",
+            None => "cannot verify DeepSeek credentials. Run aisw doctor",
+        };
     }
     if s.live_state_diagnostic == Some("inspection_failed") {
         return "credentials present, but live tool state could not be inspected";
@@ -979,7 +989,7 @@ mod tests {
     fn empty_config_no_path_all_not_found() {
         let tmp = tempdir().unwrap();
         let statuses = collect_status(tmp.path(), tmp.path(), &empty_path()).unwrap();
-        assert_eq!(statuses.len(), 4);
+        assert_eq!(statuses.len(), Tool::ALL.len());
         assert!(statuses.iter().all(|s| !s.binary_found));
         assert!(statuses.iter().all(|s| s.active_profile.is_none()));
     }

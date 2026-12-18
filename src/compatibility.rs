@@ -28,10 +28,14 @@ pub fn baseline(tool: Tool) -> &'static str {
         Tool::Codex => "rust-v0.177.1",
         Tool::Gemini => "v0.73.0",
         Tool::Antigravity => "1.5.29",
+        Tool::Deepseek => "0.3.0-rc.4",
     }
 }
 
 pub fn assess(tool: Tool, detected: Option<&str>) -> Status {
+    if tool == Tool::Deepseek && detected != Some(baseline(tool)) {
+        return Status::Unknown;
+    }
     let Some(detected) = detected.and_then(parse_version) else {
         return Status::Unknown;
     };

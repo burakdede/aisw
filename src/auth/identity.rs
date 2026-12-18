@@ -193,6 +193,7 @@ fn read_api_key_for_profile(
         Tool::Claude => claude::read_api_key_with_backend(profile_store, profile_name, backend),
         Tool::Codex => codex::read_api_key_with_backend(profile_store, profile_name, backend),
         Tool::Gemini => gemini::read_api_key(profile_store, profile_name),
+        Tool::Deepseek => bail!("DeepSeek compares native credential fingerprints"),
         Tool::Antigravity => antigravity::read_api_key(profile_store, profile_name, backend),
     }
 }
@@ -237,6 +238,7 @@ fn resolve_oauth_identity(
             backend,
             GEMINI_OAUTH_FILES,
         ),
+        Tool::Deepseek => Ok(None),
         Tool::Antigravity => resolve_identity_from_optional_profile_files(
             profile_store,
             tool,
@@ -257,7 +259,7 @@ fn resolve_identity_from_optional_profile_files(
     if backend == CredentialBackend::SystemKeyring {
         let bytes = match tool {
             Tool::Claude | Tool::Codex => secure_store::read_profile_secret(tool, profile_name)?,
-            Tool::Gemini => None,
+            Tool::Gemini | Tool::Deepseek => None,
             Tool::Antigravity => secure_store::read_profile_secret(tool, profile_name)?,
         };
         return match bytes {
@@ -416,7 +418,7 @@ fn resolve_identity_from_value(tool: Tool, value: &Value) -> Option<OAuthIdentit
                 fallback,
             })
         }
-        Tool::Gemini | Tool::Antigravity => {
+        Tool::Gemini | Tool::Antigravity | Tool::Deepseek => {
             let email = find_email(value).map(normalize_identity);
             let subject = find_subject(value);
             (email.is_some() || subject.is_some())

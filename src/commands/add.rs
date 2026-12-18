@@ -42,14 +42,13 @@ pub(crate) fn run_in(args: AddArgs, home: &Path, tool_path: OsString) -> Result<
     let requested_backend = args.credential_backend.map(map_cli_backend);
     validate_requested_backend(args.tool, requested_backend)?;
     validate_auth_source_support(&args)?;
-
     // --from-live captures live credentials without launching any login flow.
     // Tool detection is intentionally skipped: the tool is already installed
     // and logged in, which is the prerequisite for --from-live to succeed.
     if args.from_live {
         let user_home =
             crate::runtime::user_home().context("could not determine home directory")?;
-        return from_live(args, home, &user_home);
+        return from_live(args, home, &user_home, progress.as_mut());
     }
 
     let profile_store = ProfileStore::new(home);
@@ -70,7 +69,8 @@ pub(crate) fn run_in(args: AddArgs, home: &Path, tool_path: OsString) -> Result<
         bail!("{}\n  Choose a different name.", err);
     }
 
-    if profile_store.exists(args.tool, &args.profile_name)
+    if args.tool != Tool::Deepseek
+        && profile_store.exists(args.tool, &args.profile_name)
         && !config
             .profiles_for(args.tool)
             .contains_key(&args.profile_name)
@@ -81,72 +81,24 @@ pub(crate) fn run_in(args: AddArgs, home: &Path, tool_path: OsString) -> Result<
     // Guard: tool binary must be on PATH before we create any profile state.
     let detected = tool_detection::require_in(args.tool, tool_path)?;
 
-    let stdin_api_key = if args.api_key_stdin {
-        Some(read_api_key_from_stdin()?)
-    } else {
-        None
-    };
-    let api_key_arg = args.api_key.clone().or(stdin_api_key);
-
-    let (backend, auth_method, source) = if args.from_env {
-        let backend = resolved_api_key_backend(&args);
+    let (api_key_arg, source) = if args.from_env {
         let env_var = match args.tool {
             Tool::Claude => CLAUDE_ENV_VAR,
             Tool::Codex => CODEX_ENV_VAR,
-            Tool::Gemini => GEMINI_ENV_VAR,
-            Tool::Antigravity => GEMINI_ENV_VAR,
+            Tool::Gemini | Tool::Antigravity => GEMINI_ENV_VAR,
+            Tool::Deepseek => auth::deepseek::API_KEY,
         };
         let key = std::env::var(env_var).unwrap_or_default();
         if key.is_empty() {
-            anyhow::bail!("{} is not set — cannot use --from-env", env_var);
+            bail!("{} is not set — cannot use --from-env", env_var);
         }
-        match args.tool {
-            Tool::Claude => auth::claude::add_api_key_with_backend(
-                &profile_store,
-                &config_store,
-                &args.profile_name,
-                &key,
-                args.label.clone(),
-                backend,
-            )?,
-            Tool::Codex => auth::codex::add_api_key_with_backend(
-                &profile_store,
-                &config_store,
-                &args.profile_name,
-                &key,
-                args.label.clone(),
-                backend,
-            )?,
-            Tool::Gemini => auth::gemini::add_api_key_with_backend(
-                &profile_store,
-                &config_store,
-                &args.profile_name,
-                &key,
-                args.label.clone(),
-                backend,
-            )?,
-            Tool::Antigravity => auth::antigravity::add_api_key_with_backend(
-                &profile_store,
-                &config_store,
-                &args.profile_name,
-                &key,
-                args.label.clone(),
-                backend,
-            )?,
-        }
-        if args.set_active {
-            config_store.set_active(args.tool, &args.profile_name)?;
-        }
-        emit_add_result(
-            &args,
-            backend,
-            Some(env_var),
-            AuthMethod::ApiKey,
-            None,
-            progress.as_mut(),
-        )?;
-        return Ok(());
-    } else if let Some(api_key) = api_key_arg.as_deref() {
+        (Some(key), Some(env_var))
+    } else if args.api_key_stdin {
+        (Some(read_api_key_from_stdin()?), None)
+    } else {
+        (args.api_key.clone(), None)
+    };
+    let (backend, auth_method, source) = if let Some(api_key) = api_key_arg.as_deref() {
         let backend = resolved_api_key_backend(&args);
         match args.tool {
             Tool::Claude => auth::claude::add_api_key_with_backend(
@@ -173,6 +125,15 @@ pub(crate) fn run_in(args: AddArgs, home: &Path, tool_path: OsString) -> Result<
                 args.label.clone(),
                 backend,
             )?,
+            Tool::Deepseek => {
+                return add_deepseek(
+                    &args,
+                    home,
+                    auth::deepseek::Source::Key(api_key),
+                    source,
+                    progress.as_mut(),
+                )
+            }
             Tool::Antigravity => auth::antigravity::add_api_key_with_backend(
                 &profile_store,
                 &config_store,
@@ -182,7 +143,7 @@ pub(crate) fn run_in(args: AddArgs, home: &Path, tool_path: OsString) -> Result<
                 backend,
             )?,
         }
-        (backend, AuthMethod::ApiKey, None)
+        (backend, AuthMethod::ApiKey, source)
     } else {
         if runtime::is_non_interactive() {
             anyhow::bail!(
@@ -273,6 +234,15 @@ pub(crate) fn run_in(args: AddArgs, home: &Path, tool_path: OsString) -> Result<
                     &detected.binary_path,
                 )?;
                 (CredentialBackend::File, AuthMethod::OAuth, None)
+            }
+            Tool::Deepseek => {
+                return add_deepseek(
+                    &args,
+                    home,
+                    auth::deepseek::Source::Browser(&detected.binary_path),
+                    None,
+                    progress.as_mut(),
+                )
             }
             Tool::Antigravity => {
                 let backend = requested_backend.unwrap_or(CredentialBackend::File);
@@ -431,11 +401,49 @@ impl FromLiveOverwriteSnapshot {
     }
 }
 
-fn from_live(args: AddArgs, home: &Path, user_home: &Path) -> Result<()> {
+fn add_deepseek(
+    args: &AddArgs,
+    home: &Path,
+    source: auth::deepseek::Source<'_>,
+    origin: Option<&str>,
+    progress: Option<&mut machine::ProgressReporter>,
+) -> Result<()> {
+    let user_home = runtime::user_home().context("could not determine home directory")?;
+    let method = auth::deepseek::add(
+        home,
+        &user_home,
+        &args.profile_name,
+        args.label.clone(),
+        source,
+        args.set_active || args.from_live,
+    )?;
+    emit_add_result(
+        args,
+        CredentialBackend::File,
+        origin,
+        method,
+        Some(&user_home),
+        progress,
+    )
+}
+
+fn from_live(
+    args: AddArgs,
+    home: &Path,
+    user_home: &Path,
+    progress: Option<&mut machine::ProgressReporter>,
+) -> Result<()> {
     match args.tool {
         Tool::Claude => from_live_claude(args, home, user_home),
         Tool::Codex => from_live_codex(args, home, user_home),
         Tool::Gemini => from_live_gemini(args, home, user_home),
+        Tool::Deepseek => add_deepseek(
+            &args,
+            home,
+            auth::deepseek::Source::Live,
+            Some("from_live"),
+            progress,
+        ),
         Tool::Antigravity => from_live_antigravity(args, home, user_home),
     }
 }
@@ -1328,10 +1336,27 @@ fn print_add_summary(
     }
     output::print_kv(
         "Activation",
-        if args.set_active { "active" } else { "stored" },
+        if args.set_active || args.from_live {
+            "active"
+        } else {
+            "stored"
+        },
     );
     output::print_blank_line();
     output::print_effects_header();
+    if args.tool == Tool::Deepseek {
+        output::print_effect(
+            "Linked the Harness home. Credentials and history stay there after profile removal.",
+        );
+        if args.from_env {
+            output::print_effect("Unset DEEPSEEK_API_KEY before switching.");
+        }
+        output::print_next_step(format!(
+            "aisw use deepseek {}   # then run dsh web --port 0",
+            args.profile_name
+        ));
+        return;
+    }
     output::print_effect("Profile credentials stored in aisw.");
     if args.set_active {
         output::print_effect("Active profile updated.");
@@ -1492,6 +1517,9 @@ fn claude_add_classification(
 }
 
 fn add_warnings(tool: Tool, auth_method: AuthMethod, user_home: Option<&Path>) -> Vec<String> {
+    if tool == Tool::Deepseek && std::env::var_os(auth::deepseek::API_KEY).is_some() {
+        return vec!["Unset DEEPSEEK_API_KEY before switching profiles.".into()];
+    }
     if tool == Tool::Antigravity && auth_method == AuthMethod::OAuth {
         return vec![
             "Antigravity currently documents shared live OS-keyring auth, not an isolated per-profile auth root. aisw switches the live keyring-backed session and provider selection transactionally.".to_owned(),

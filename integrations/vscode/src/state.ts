@@ -34,6 +34,7 @@ const TOOL_LABELS: Record<string, string> = {
   codex: 'Codex CLI',
   gemini: 'Gemini CLI',
   agy: 'Antigravity',
+  dsh: 'DeepSeek Harness',
 };
 
 export function deriveViewState(input: ViewInput): ViewState {

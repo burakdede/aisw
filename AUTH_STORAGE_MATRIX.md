@@ -4,6 +4,10 @@ This document summarizes the default auth storage, profile/config locations, and
 
 It separates vendor-documented behavior from places where the storage model is still partly inferred from implementation details or directly observed in real installs.
 
+## DeepSeek Harness (unreleased)
+
+Harness owns [versioned YAML credentials](https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/credentials/credentials-local). A profile binds one absolute `DSH_HOME` to a SHA-256 fingerprint of either `records[deepseek-account-platform/default].payload.token` or `refs.DEEPSEEK_API_KEY`. The two sources are mutually exclusive. Account billing and the official API route are separate. See [ADR 0011](docs/adr/0011-deepseek-native-homes.md).
+
 ## Matrix
 
 | Agent | Platform | Default auth storage | Auth files / locations | Settings / profile-like config | Session / history | Other important files | Confidence |

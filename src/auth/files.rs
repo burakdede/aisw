@@ -26,6 +26,7 @@ pub(crate) fn profile_file_inventory(
 ) -> Result<ProfileFileInventory> {
     let files = list_regular_files_recursive(dir)?;
     let primary = match (tool, auth_method) {
+        (Tool::Deepseek, _) => "binding.json",
         (Tool::Claude, _) => ".credentials.json",
         (Tool::Codex, _) => "auth.json",
         (Tool::Gemini, AuthMethod::ApiKey) => ".env",
@@ -95,6 +96,7 @@ pub(crate) fn remove_obsolete_plaintext(
     let obsolete: &[&str] = match tool {
         Tool::Claude => &[".credentials.json"],
         Tool::Codex => &["auth.json"],
+        Tool::Deepseek => &["binding.json"],
         Tool::Antigravity => &["keyring-secret.json", "api-key.json"],
         Tool::Gemini => &[],
     };
