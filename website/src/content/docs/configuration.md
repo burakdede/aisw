@@ -36,6 +36,23 @@ AISW_HOME=/tmp/aisw-test aisw list
 
 `AISW_HOME` is useful for isolated testing or for keeping multiple independent `aisw` data directories.
 
+## Release notices
+
+Interactive launches can show one short line on stderr. A newer stable version
+takes priority over the one-time feature hint. The check runs in the background
+at most once a day. A later launch reads the result from `$AISW_HOME/notices/`
+(default `~/.aisw/notices/`). A missing system curl or failed request stays silent.
+There is no automatic installation.
+
+- Set `AISW_NO_UPDATE_CHECK=1` to disable requests and update reminders.
+- Set `AISW_NO_HINTS=1` to disable requests and both notices.
+- Quiet, non-interactive, CI, JSON, shell export and redirected calls skip notices.
+
+Use `brew upgrade aisw` for Homebrew or `cargo install aisw --locked` for Cargo.
+For the default shell install, rerun the [installer](https://github.com/burakdede/aisw#install).
+For a manual install, replace your binary from [releases](https://github.com/burakdede/aisw/releases/latest).
+Check `aisw --version` and restart the shell.
+
 ## Permissions
 
 `config.json` is written with `0600` permissions (owner read/write only). `aisw doctor` warns if the file has broader permissions. The `~/.aisw/` directory is created with `0700`.

@@ -9,6 +9,9 @@
 - Switch DeepSeek Harness browser accounts and first-party API keys in isolated homes.
   Reload the shell hook after upgrading. See the [release notes](docs/release-notes-v0.3.14.md).
 
+- Interactive launches show a one-time feature hint or a cached upgrade command.
+  Set `AISW_NO_UPDATE_CHECK=1` to disable the daily GitHub request.
+
 ### Known limitation
 
 - DeepSeek can challenge the native account lookup after successful sign-in, including
