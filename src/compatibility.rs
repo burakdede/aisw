@@ -33,8 +33,13 @@ pub fn baseline(tool: Tool) -> &'static str {
 }
 
 pub fn assess(tool: Tool, detected: Option<&str>) -> Status {
-    if tool == Tool::Deepseek && detected != Some(baseline(tool)) {
-        return Status::Unknown;
+    if tool == Tool::Deepseek {
+        // Only this exact prerelease has passed the native storage probe.
+        return if detected == Some(baseline(tool)) {
+            Status::Verified
+        } else {
+            Status::Unknown
+        };
     }
     let Some(detected) = detected.and_then(parse_version) else {
         return Status::Unknown;
@@ -141,6 +146,7 @@ mod tests {
             (Tool::Codex, "codex-cli 0.177.1"),
             (Tool::Gemini, "gemini 0.73.0"),
             (Tool::Antigravity, "agy 1.5.29"),
+            (Tool::Deepseek, "0.3.0-rc.4"),
         ] {
             assert_eq!(assess(tool, Some(version)), Status::Verified);
         }
@@ -169,6 +175,9 @@ mod tests {
 
     #[test]
     fn treats_prerelease_and_build_metadata_as_unknown() {
+        for version in ["0.3.0-rc.3", "0.3.0-rc.40", "0.3.0", "0.3.0-rc.4+local"] {
+            assert_eq!(assess(Tool::Deepseek, Some(version)), Status::Unknown);
+        }
         assert_eq!(
             assess(Tool::Codex, Some("codex-cli 0.177.1-beta.1")),
             Status::Unknown

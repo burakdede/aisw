@@ -1294,6 +1294,45 @@ dsh web
     }
 
     #[test]
+    fn failed_platform_sign_in_stops_the_server_without_exposing_its_output() {
+        let env = TestEnv::new();
+        let original = register(&env, "personal");
+        env.add_script_tool(
+            "dsh",
+            r#"#!/bin/sh
+echo $$ > "$HOME/server.pid"
+echo '[deepseek-account] sign-in failed { errorCode: protocol } mock-secret' >&2
+exec /bin/sleep 5
+"#,
+        );
+        let config = env.aisw_home.join("config.json");
+        let before = fs::read(&config).unwrap();
+        let result = env
+            .cmd()
+            .env("DSH_HOME", &original)
+            .args(["add", "deepseek", "work", "--json"])
+            .assert()
+            .failure()
+            .get_output()
+            .clone();
+        let message = format!(
+            "{}{}",
+            String::from_utf8_lossy(&result.stdout),
+            String::from_utf8_lossy(&result.stderr)
+        );
+        assert!(message.contains("DeepSeek sign-in failed"), "{message}");
+        assert!(!message.contains("mock-secret"));
+        let pid = fs::read_to_string(env.fake_home.join("server.pid"))
+            .unwrap()
+            .trim()
+            .parse::<i32>()
+            .unwrap();
+        assert_eq!(unsafe { libc::kill(pid, 0) }, -1);
+        assert_eq!(fs::read(config).unwrap(), before);
+        assert!(!env.aisw_home.join("profiles/deepseek/work").exists());
+    }
+
+    #[test]
     fn native_login_uses_dedicated_home_and_never_relays_browser_tokens() {
         let env = TestEnv::new();
         let original = register(&env, "personal");

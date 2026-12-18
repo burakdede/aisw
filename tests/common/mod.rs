@@ -207,7 +207,13 @@ impl TestEnv {
         cmd.env("AISW_TEST_USER_HOME", &self.fake_home);
         cmd.env("AISW_KEYRING_TEST_DIR", self.fake_home.join("keychain"));
         cmd.env_remove("CLAUDE_CONFIG_DIR");
-        for key in ["CODEX_HOME", "DSH_HOME", "DSH_WEB_URL", "DEEPSEEK_API_KEY"] {
+        for key in [
+            "CODEX_HOME",
+            "DSH_HOME",
+            "DSH_WEB_URL",
+            "DEEPSEEK_API_KEY",
+            "DEEPSEEK_BASE_URL",
+        ] {
             cmd.env_remove(key);
         }
         cmd.env_remove("XDG_CONFIG_HOME");

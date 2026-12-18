@@ -1,6 +1,6 @@
 use std::env;
 use std::fs;
-use std::io::Write;
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -284,10 +284,22 @@ fn login(binary: &Path, home: &Path) -> Result<String> {
             .env("DSH_HOME", home)
             .args(["web", "--host", "127.0.0.1", "--port", "0"])
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn()
             .context("Could not start dsh web")?,
     );
+    // Harness keeps serving the login page after a failed authorization.
+    // Its diagnostics can include session URLs, so only signal the failure.
+    let stderr = child.as_mut().stderr.take().expect("piped dsh stderr");
+    let (failed, failure) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+            if line.contains("[deepseek-account] sign-in failed") {
+                let _ = failed.send(());
+                break;
+            }
+        }
+    });
     let start = Instant::now();
     loop {
         if let Some((method, hash)) = credential(home)? {
@@ -297,6 +309,10 @@ fn login(binary: &Path, home: &Path) -> Result<String> {
             );
             return Ok(hash);
         }
+        ensure!(
+            failure.try_recv().is_err(),
+            "DeepSeek sign-in failed. Check native login with 'dsh web --port 0'. If Sign in only refreshes, see the DeepSeek section in troubleshooting. No profile was added."
+        );
         ensure!(
             child.as_mut().try_wait()?.is_none(),
             "Harness exited before login. Check 'dsh web --help' and your Node version."
