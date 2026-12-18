@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+## 0.3.14 - 2026-12-18
+
+### Added
+
+- Switch DeepSeek Harness browser accounts and first-party API keys in isolated homes.
+  Reload the shell hook after upgrading. See the [release notes](docs/release-notes-v0.3.14.md).
+
+### Known limitation
+
+- DeepSeek can challenge the native account lookup after successful sign-in, including
+  in standalone Harness. A local credential match cannot confirm remote identity.
+  If account details are unavailable, stop before sending prompts ([findings](https://github.com/burakdede/aisw/issues/336#issuecomment-7838154964)).
+
+### Fixed
+
+- A failed multi-tool switch preserves the previous shell environment and active profiles.
+- Codex configuration merges accept implicit parent tables ([#329](https://github.com/burakdede/aisw/pull/329)).
+
 ## 0.3.13 - 2026-12-13
 
 ### Fixed

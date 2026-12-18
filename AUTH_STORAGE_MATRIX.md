@@ -1,10 +1,10 @@
 # Auth Storage Matrix
 
-This document summarizes the default auth storage, profile/config locations, and other important local files for Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI across macOS, Linux/WSL, and Windows.
+This document summarizes the default auth storage, profile/config locations, and other important local files for Claude Code, Codex CLI, Gemini CLI, Antigravity CLI and DeepSeek Harness across macOS, Linux/WSL, and Windows.
 
 It separates vendor-documented behavior from places where the storage model is still partly inferred from implementation details or directly observed in real installs.
 
-## DeepSeek Harness (unreleased)
+## DeepSeek Harness
 
 Harness owns [versioned YAML credentials](https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/credentials/credentials-local). A profile binds one absolute `DSH_HOME` to a SHA-256 fingerprint of either `records[deepseek-account-platform/default].payload.token` or `refs.DEEPSEEK_API_KEY`. The two sources are mutually exclusive. Account billing and the official API route are separate. See [ADR 0011](docs/adr/0011-deepseek-native-homes.md).
 

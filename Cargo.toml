@@ -1,9 +1,9 @@
 [package]
 name = "aisw"
-version = "0.3.13"
+version = "0.3.14"
 edition = "2021"
 rust-version = "1.80"
-description = "Manage multiple accounts for Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI"
+description = "Manage multiple accounts for Claude Code, Codex CLI, Antigravity CLI, Gemini CLI, and DeepSeek Harness"
 license = "MIT"
 repository = "https://github.com/burakdede/aisw"
 homepage = "https://burakdede.github.io/aisw/"

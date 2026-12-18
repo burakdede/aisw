@@ -1,6 +1,6 @@
 ---
 title: Acceptance Matrix
-description: Versioned compatibility and acceptance baseline for aisw-supported Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI auth paths.
+description: Versioned compatibility and acceptance baseline for aisw-supported Claude Code, Codex CLI, Antigravity CLI, Gemini CLI and DeepSeek Harness auth paths.
 editUrl: https://github.com/burakdede/aisw/edit/main/docs/acceptance-matrix.md
 head:
   - tag: meta
@@ -19,7 +19,7 @@ head:
     attrs:
       type: application/ld+json
     content: >-
-      {"@context":"https://schema.org","@graph":[{"@type":"TechArticle","name":"Acceptance Matrix","headline":"Acceptance Matrix","description":"Versioned compatibility and acceptance baseline for aisw-supported Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI auth paths.","url":"https://burakdede.github.io/aisw/acceptance-matrix/","inLanguage":"en","keywords":"aisw, claude code, codex cli, antigravity cli, agy, gemini cli, account switching, profile manager, credential switching, multiple accounts, work personal accounts, ai coding agent, coding agent account switcher, coding agent profile switch, work personal client profiles, repo account guardrails, anthropic account manager, openai codex account, google antigravity cli account, cli tooling, developer tool, acceptance matrix, reference","image":"https://burakdede.github.io/aisw/aisw-512.png","isPartOf":{"@type":"WebSite","name":"aisw Documentation","url":"https://burakdede.github.io/aisw/"},"about":{"@type":"SoftwareApplication","name":"aisw","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows","softwareVersion":"0.3.13","url":"https://github.com/burakdede/aisw","image":"https://burakdede.github.io/aisw/aisw-512.png"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentation","item":"https://burakdede.github.io/aisw/"},{"@type":"ListItem","position":2,"name":"Acceptance Matrix","item":"https://burakdede.github.io/aisw/acceptance-matrix/"}]}]}
+      {"@context":"https://schema.org","@graph":[{"@type":"TechArticle","name":"Acceptance Matrix","headline":"Acceptance Matrix","description":"Versioned compatibility and acceptance baseline for aisw-supported Claude Code, Codex CLI, Antigravity CLI, Gemini CLI and DeepSeek Harness auth paths.","url":"https://burakdede.github.io/aisw/acceptance-matrix/","inLanguage":"en","keywords":"aisw, claude code, codex cli, antigravity cli, agy, gemini cli, account switching, profile manager, credential switching, multiple accounts, work personal accounts, ai coding agent, coding agent account switcher, coding agent profile switch, work personal client profiles, repo account guardrails, anthropic account manager, openai codex account, google antigravity cli account, cli tooling, developer tool, acceptance matrix, reference","image":"https://burakdede.github.io/aisw/aisw-512.png","isPartOf":{"@type":"WebSite","name":"aisw Documentation","url":"https://burakdede.github.io/aisw/"},"about":{"@type":"SoftwareApplication","name":"aisw","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows","softwareVersion":"0.3.14","url":"https://github.com/burakdede/aisw","image":"https://burakdede.github.io/aisw/aisw-512.png"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentation","item":"https://burakdede.github.io/aisw/"},{"@type":"ListItem","position":2,"name":"Acceptance Matrix","item":"https://burakdede.github.io/aisw/acceptance-matrix/"}]}]}
 ---
 
 This matrix records the current end-to-end acceptance status for supported `aisw` auth backends. It is intentionally narrower than the vendor storage inventory in [AUTH_STORAGE_MATRIX.md](../AUTH_STORAGE_MATRIX.md): this document tracks what `aisw` actually supports, how it behaves, and how that behavior is verified.
@@ -35,9 +35,9 @@ The baseline below records the upstream releases checked against the v0.3.12 can
 | Gemini CLI | `v0.73.0` | macOS, Linux, Windows | `cargo test --locked`; file/API-key/Vertex paths and the documented individual-tier sunset | Pass for supported paths; Google AI Pro, Ultra, and free-tier individual accounts are upstream-sunset | [release](https://github.com/google-gemini/gemini-cli/releases/tag/v0.73.0), [sunset announcement](https://github.com/google-gemini/gemini-cli/discussions/28017) |
 | Antigravity CLI | `1.5.29` | macOS, Linux, Windows | `cargo test --locked`; shared OAuth keyring, Gemini API-key environment path, and documented config-root paths | Pass for `aisw`-supported OAuth and API-key paths; API-key switching requires `--emit-env` or shell integration | [release](https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.29), [authentication docs](https://antigravity.google/docs/cli/install) |
 
-## DeepSeek Harness (unreleased)
+## DeepSeek Harness
 
-The macOS ARM64 probe uses the official `@deepseek-ai/dsh-credentials-local@0.3.0-rc.4` resolver and parser with synthetic credentials. It covers browser A, browser B, an API key and a return to A. Live two-account acceptance and other platforms are pending. See [local verification](../TESTING.md#deepseek-harness).
+The macOS ARM64 probe uses the official `@deepseek-ai/dsh-credentials-local@0.3.0-rc.4` resolver and parser with synthetic credentials. It covers browser A, browser B, an API key and a return to A. Two fresh shells also resolved the expected local grants for two signed-in accounts in A → B → A order. A security challenge blocked remote identity checks after restart in standalone Harness. Live billing and other platforms remain unverified. See [local verification](../TESTING.md#deepseek-harness).
 
 ## Status
 

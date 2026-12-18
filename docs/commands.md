@@ -130,7 +130,7 @@ Notes:
 - `add` refuses to store the same account twice. For OAuth it compares the resolved account identity; for API keys it compares the key itself. The error names the existing profile, so re-running `add` with a key you already stored fails rather than creating a second name for it.
 - `--credential-backend` affects the managed `aisw` profile only. It does not force the upstream CLI's live auth backend.
 - Gemini supports only `file`. Claude, Codex, and Antigravity support `file` and `system-keyring`. Stored config and status output use `system_keyring`.
-- DeepSeek Harness (unreleased) accepts browser login, `--from-live`, `--api-key-stdin`, `--api-key` or `--from-env` with `DEEPSEEK_API_KEY`. Use `aisw use deepseek work` through the shell hook. Only `DSH_HOME` is exported. JSON tool rows use `dsh`. See [DeepSeek setup](adding-profiles.md#deepseek-harness).
+- DeepSeek Harness accepts browser login, `--from-live`, `--api-key-stdin`, `--api-key` or `--from-env` with `DEEPSEEK_API_KEY`. Use `aisw use deepseek work` through the shell hook. Only `DSH_HOME` is exported. JSON tool rows use `dsh`. See [DeepSeek setup](adding-profiles.md#deepseek-harness).
 - Antigravity supports shared OAuth and API keys. API-key profiles use `GEMINI_API_KEY`; use `aisw use antigravity <name> --emit-env` (or the shell hook), and aisw selects `modelProvider: gemini` in Antigravity's settings.
 - API keys must be a single line. A key containing a newline or other control character is rejected  -  usually a stray newline from copy/paste or from piping a file into `--api-key`.
 

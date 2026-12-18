@@ -14,7 +14,7 @@ aisw add <tool> <profile> [--api-key KEY] [--from-env] [--from-live] [--label TE
 
 ## DeepSeek Harness
 
-**Unreleased.** Check that `aisw add --help` includes `deepseek`. Install the [official Harness CLI](https://github.com/deepseek-ai/deepseek-harness) on your PATH, then enable the [shell hook](shell-integration.md). Reload the hook after upgrading. The storage probe targets `@deepseek-ai/dsh@0.3.0-rc.4`.
+**Requires aisw v0.3.14 or later.** Check that `aisw add --help` includes `deepseek`. Install the [official Harness CLI](https://github.com/deepseek-ai/deepseek-harness) on your PATH, then enable the [shell hook](shell-integration.md). Reload the hook after upgrading. The storage probe targets `@deepseek-ai/dsh@0.3.0-rc.4`.
 
 ### Browser accounts
 
@@ -28,7 +28,7 @@ aisw status --tool deepseek
 dsh web --port 0
 ```
 
-Check the account and billing route in the new tab before submitting work. Exit that server, run `aisw use deepseek personal`, then start `dsh web --port 0` again. To group accounts, use `aisw context create office --deepseek work` and `aisw context use office`. Open tabs keep their original accounts.
+Check the account and billing route in the new tab before submitting work. If the account details are unavailable, [pause before sending prompts](troubleshooting.md#deepseek-harness). Exit that server, run `aisw use deepseek personal`, then start `dsh web --port 0` again. To group accounts, use `aisw context create office --deepseek work` and `aisw context use office`. Open tabs keep their original accounts.
 
 ### API keys
 

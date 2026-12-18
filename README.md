@@ -18,11 +18,11 @@
   <a href="docs/supported-tools.md#codex-cli" title="Codex CLI"><img src="assets/providers/codex.svg" alt="Codex CLI" width="34" height="34" /></a>&nbsp;&nbsp;
   <a href="docs/supported-tools.md#gemini-cli" title="Gemini CLI"><img src="assets/providers/gemini.svg" alt="Gemini CLI" width="34" height="34" /></a>&nbsp;&nbsp;
   <a href="docs/supported-tools.md#antigravity-cli" title="Antigravity CLI"><img src="assets/providers/antigravity.png" alt="Antigravity CLI" width="34" height="34" /></a>&nbsp;&nbsp;
-  <a href="docs/adding-profiles.md#deepseek-harness" title="DeepSeek Harness (preview)"><img src="assets/providers/deepseek.svg" alt="DeepSeek Harness (preview)" width="34" height="34" /></a>
+  <a href="docs/adding-profiles.md#deepseek-harness" title="DeepSeek Harness"><img src="assets/providers/deepseek.svg" alt="DeepSeek Harness" width="34" height="34" /></a>
 </p>
 
 `aisw` saves named profiles for **Claude Code**, **Codex CLI**, **Antigravity CLI**
-(`agy`) and **Gemini CLI**. [DeepSeek Harness](#deepseek-harness-preview) is in CLI preview.
+(`agy`), **Gemini CLI** and [DeepSeek Harness](#deepseek-harness).
 Switch one agent or group profiles in a context. `aisw` stores
 profiles locally and runs without a proxy or telemetry.
 
@@ -38,9 +38,9 @@ to switch to the work accounts this repository expects.
   <img src="website/public/demos/aisw-guard-repository.gif" width="380" alt="The guard blocks Claude Code under personal. After aisw context use work, aisw workspace status reports a match." />
 </p>
 
-## DeepSeek Harness preview
+## DeepSeek Harness
 
-This branch adds browser accounts and API keys in separate Harness homes.
+Since v0.3.14, browser accounts and API keys use separate Harness homes.
 Check that `aisw add --help` lists `deepseek`, then enable the [shell hook](docs/shell-integration.md).
 
 ```bash
@@ -55,7 +55,8 @@ dsh web --port 0
   <img src="website/public/demos/aisw-deepseek.gif" width="380" alt="The sandbox starts on personal. Switching to work sets DSH_HOME to ~/.dsh-aisw/work for the next launch." />
 </p>
 
-Check the account and billing source in the new tab before sending a prompt.
+**Check the account and billing source before sending a prompt.** DeepSeek can challenge the account lookup even after sign-in. If the new tab cannot show account details, [pause and troubleshoot](docs/troubleshooting.md#deepseek-harness). A local match alone cannot verify the account.
+
 For a separate API profile, pipe your key to `aisw add deepseek billing --api-key-stdin`.
 [Setup, key storage and recovery](docs/adding-profiles.md#deepseek-harness)
 

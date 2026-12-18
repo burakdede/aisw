@@ -13,9 +13,9 @@ The baseline below records the upstream releases checked against the v0.3.12 can
 | Gemini CLI | `v0.73.0` | macOS, Linux, Windows | `cargo test --locked`; file/API-key/Vertex paths and the documented individual-tier sunset | Pass for supported paths; Google AI Pro, Ultra, and free-tier individual accounts are upstream-sunset | [release](https://github.com/google-gemini/gemini-cli/releases/tag/v0.73.0), [sunset announcement](https://github.com/google-gemini/gemini-cli/discussions/28017) |
 | Antigravity CLI | `1.5.29` | macOS, Linux, Windows | `cargo test --locked`; shared OAuth keyring, Gemini API-key environment path, and documented config-root paths | Pass for `aisw`-supported OAuth and API-key paths; API-key switching requires `--emit-env` or shell integration | [release](https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.29), [authentication docs](https://antigravity.google/docs/cli/install) |
 
-## DeepSeek Harness (unreleased)
+## DeepSeek Harness
 
-The macOS ARM64 probe uses the official `@deepseek-ai/dsh-credentials-local@0.3.0-rc.4` resolver and parser with synthetic credentials. It covers browser A, browser B, an API key and a return to A. Live two-account acceptance and other platforms are pending. See [local verification](../TESTING.md#deepseek-harness).
+The macOS ARM64 probe uses the official `@deepseek-ai/dsh-credentials-local@0.3.0-rc.4` resolver and parser with synthetic credentials. It covers browser A, browser B, an API key and a return to A. Two fresh shells also resolved the expected local grants for two signed-in accounts in A → B → A order. A security challenge blocked remote identity checks after restart in standalone Harness. Live billing and other platforms remain unverified. See [local verification](../TESTING.md#deepseek-harness).
 
 ## Status
 

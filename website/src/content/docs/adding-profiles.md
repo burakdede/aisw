@@ -19,7 +19,7 @@ head:
     attrs:
       type: application/ld+json
     content: >-
-      {"@context":"https://schema.org","@graph":[{"@type":"TechArticle","name":"Adding Profiles","headline":"Adding Profiles","description":"How to add and capture named profiles in aisw using API keys, OAuth, environment variables, and live credential import.","url":"https://burakdede.github.io/aisw/adding-profiles/","inLanguage":"en","keywords":"aisw, claude code, codex cli, antigravity cli, agy, gemini cli, account switching, profile manager, credential switching, multiple accounts, work personal accounts, ai coding agent, coding agent account switcher, coding agent profile switch, work personal client profiles, repo account guardrails, anthropic account manager, openai codex account, google antigravity cli account, cli tooling, developer tool, adding profiles, reference","image":"https://burakdede.github.io/aisw/aisw-512.png","isPartOf":{"@type":"WebSite","name":"aisw Documentation","url":"https://burakdede.github.io/aisw/"},"about":{"@type":"SoftwareApplication","name":"aisw","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows","softwareVersion":"0.3.13","url":"https://github.com/burakdede/aisw","image":"https://burakdede.github.io/aisw/aisw-512.png"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentation","item":"https://burakdede.github.io/aisw/"},{"@type":"ListItem","position":2,"name":"Adding Profiles","item":"https://burakdede.github.io/aisw/adding-profiles/"}]}]}
+      {"@context":"https://schema.org","@graph":[{"@type":"TechArticle","name":"Adding Profiles","headline":"Adding Profiles","description":"How to add and capture named profiles in aisw using API keys, OAuth, environment variables, and live credential import.","url":"https://burakdede.github.io/aisw/adding-profiles/","inLanguage":"en","keywords":"aisw, claude code, codex cli, antigravity cli, agy, gemini cli, account switching, profile manager, credential switching, multiple accounts, work personal accounts, ai coding agent, coding agent account switcher, coding agent profile switch, work personal client profiles, repo account guardrails, anthropic account manager, openai codex account, google antigravity cli account, cli tooling, developer tool, adding profiles, reference","image":"https://burakdede.github.io/aisw/aisw-512.png","isPartOf":{"@type":"WebSite","name":"aisw Documentation","url":"https://burakdede.github.io/aisw/"},"about":{"@type":"SoftwareApplication","name":"aisw","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows","softwareVersion":"0.3.14","url":"https://github.com/burakdede/aisw","image":"https://burakdede.github.io/aisw/aisw-512.png"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentation","item":"https://burakdede.github.io/aisw/"},{"@type":"ListItem","position":2,"name":"Adding Profiles","item":"https://burakdede.github.io/aisw/adding-profiles/"}]}]}
 ---
 
 ```text
@@ -31,7 +31,7 @@ aisw add <tool> <profile> [--api-key KEY] [--from-env] [--from-live] [--label TE
 
 ## DeepSeek Harness
 
-**Unreleased.** Check that `aisw add --help` includes `deepseek`. Install the [official Harness CLI](https://github.com/deepseek-ai/deepseek-harness) on your PATH, then enable the [shell hook](/aisw/shell-integration/). Reload the hook after upgrading. The storage probe targets `@deepseek-ai/dsh@0.3.0-rc.4`.
+**Requires aisw v0.3.14 or later.** Check that `aisw add --help` includes `deepseek`. Install the [official Harness CLI](https://github.com/deepseek-ai/deepseek-harness) on your PATH, then enable the [shell hook](/aisw/shell-integration/). Reload the hook after upgrading. The storage probe targets `@deepseek-ai/dsh@0.3.0-rc.4`.
 
 ### Browser accounts
 
@@ -45,7 +45,7 @@ aisw status --tool deepseek
 dsh web --port 0
 ```
 
-Check the account and billing route in the new tab before submitting work. Exit that server, run `aisw use deepseek personal`, then start `dsh web --port 0` again. To group accounts, use `aisw context create office --deepseek work` and `aisw context use office`. Open tabs keep their original accounts.
+Check the account and billing route in the new tab before submitting work. If the account details are unavailable, [pause before sending prompts](troubleshooting.md#deepseek-harness). Exit that server, run `aisw use deepseek personal`, then start `dsh web --port 0` again. To group accounts, use `aisw context create office --deepseek work` and `aisw context use office`. Open tabs keep their original accounts.
 
 ### API keys
 

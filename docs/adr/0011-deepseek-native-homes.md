@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed for #336. Live two-account verification is pending.
+Accepted for #336 in v0.3.14. Remote account verification remains a known limitation.
 
 ## Context
 

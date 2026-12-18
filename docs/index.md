@@ -1,15 +1,15 @@
 ---
 title: aisw  -  AI coding agent account manager
-description: aisw manages named profiles for Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI. Switch between multiple work, personal, and client accounts with one command. Supports macOS, Linux, and Windows.
+description: aisw manages named profiles for Claude Code, Codex CLI, Antigravity CLI, Gemini CLI and DeepSeek Harness. Switch between multiple work, personal, and client accounts with one command. Supports macOS, Linux, and Windows.
 ---
 
 # aisw
 
 Switch coding-agent accounts without copying credential files or logging in again every time.
 
-`aisw` is a local profile and context manager for Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI. Save the accounts you already use, activate one tool or an entire work mode with a single command, and add repo-aware guardrails when the wrong account would be costly.
+`aisw` is a local profile and context manager for Claude Code, Codex CLI, Antigravity CLI, Gemini CLI and DeepSeek Harness. Save the accounts you already use, activate one tool or an entire work mode with a single command, and add repo-aware guardrails when the wrong account would be costly.
 
-The [DeepSeek Harness CLI preview](supported-tools.md) adds separate browser accounts and API-key profiles. Check `aisw add --help` for `deepseek` before using the [setup guide](adding-profiles.md).
+The [DeepSeek Harness integration](supported-tools.md) adds separate browser accounts and API-key profiles. Check `aisw add --help` for `deepseek` before using the [setup guide](adding-profiles.md).
 
 It is useful when you:
 
