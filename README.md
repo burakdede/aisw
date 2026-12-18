@@ -19,8 +19,6 @@ profiles locally and runs without a proxy or telemetry.
 
 [Install](#install) · [Quick start](#quick-start) · [Switch multiple agents](#switch-multiple-agents) · [Set up the guard](#guard-a-repository)
 
-**DeepSeek Harness (unreleased)** supports separate browser and API-key profiles in this branch. With the shell hook enabled, run `aisw add deepseek work`, `aisw use deepseek work`, then `dsh web --port 0`. Confirm the account in the new tab before sending a prompt. See [setup, key storage and recovery](docs/adding-profiles.md#deepseek-harness).
-
 ## Catch the wrong account before launch
 
 You open a client repository while your personal account is active. With the
@@ -30,6 +28,27 @@ to switch to the work accounts this repository expects.
 <p align="center">
   <img src="website/public/demos/aisw-guard-repository.gif" width="380" alt="The guard blocks Claude Code under personal. After aisw context use work, aisw workspace status reports a match." />
 </p>
+
+## DeepSeek Harness preview
+
+This branch adds browser accounts and API keys in separate Harness homes.
+Check that `aisw add --help` lists `deepseek`, then enable the [shell hook](docs/shell-integration.md).
+
+```bash
+aisw add deepseek personal
+aisw add deepseek work
+aisw use deepseek work
+aisw status --tool deepseek
+dsh web --port 0
+```
+
+<p align="center">
+  <img src="website/public/demos/aisw-deepseek.gif" width="380" alt="The sandbox starts on personal. Switching to work sets DSH_HOME to ~/.dsh-aisw/work for the next launch." />
+</p>
+
+Check the account and billing source in the new tab before sending a prompt.
+For a separate API profile, pipe your key to `aisw add deepseek billing --api-key-stdin`.
+[Setup, key storage and recovery](docs/adding-profiles.md#deepseek-harness)
 
 ## Install
 
