@@ -1,11 +1,11 @@
 ---
 title: Security
-description: aisw security posture  -  local-only credential storage, OS keyring integration, file permissions, no remote transmission, and safe switching design.
+description: aisw security posture  -  local-only credential storage, OS keyring integration, file permissions, release checks, and safe switching design.
 ---
 
 # Security
 
-`aisw` manages authentication credentials for Claude Code, Codex CLI, Gemini CLI, and Antigravity CLI. This page documents the security model, storage design, and the boundaries of what `aisw` does and does not do with those credentials.
+`aisw` manages authentication credentials for Claude Code, Codex CLI, Gemini CLI, Antigravity CLI and DeepSeek Harness. This page documents the security model, storage design, and the boundaries of what `aisw` does and does not do with those credentials.
 
 ## Summary
 
@@ -20,7 +20,7 @@ description: aisw security posture  -  local-only credential storage, OS keyring
 
 ### What is stored and where
 
-Credentials are stored under `~/.aisw/profiles/<tool>/<name>/`. The central config file `~/.aisw/config.json` contains only profile metadata (name, auth method, timestamps, labels). It does not contain credential material.
+File-backed profiles normally store credentials under `~/.aisw/profiles/<tool>/<name>/`. The central config file `~/.aisw/config.json` contains only profile metadata (name, auth method, timestamps, labels). It does not contain credential material. DeepSeek credentials remain in the native Harness home. The aisw profile stores its path and a credential fingerprint.
 
 The shell installer refuses to write through a symlinked install directory or
 binary destination. This prevents a stale `aisw` link from redirecting an
@@ -85,16 +85,25 @@ access remains subject to the operating system's authorization policy.
 
 On Linux, if the Secret Service daemon is not running (common on headless servers), `aisw` detects this at runtime, emits a diagnostic, and falls back to `0600` file storage rather than silently using a less-secure path.
 
-### No remote transmission
+### Network boundary
 
 `aisw` is a local tool. It does not:
 
 - Send credentials to any server.
 - Call any `aisw`-operated API.
 - Include telemetry, analytics, or crash reporting.
-- Connect to the network for any purpose.
 
-All operations are local filesystem and OS keyring operations. You can audit this by inspecting the source at [github.com/burakdede/aisw](https://github.com/burakdede/aisw).
+Starting with v0.3.14, interactive launches can make a daily background HTTPS
+HEAD request to [GitHub Releases](https://github.com/burakdede/aisw/releases/latest).
+The system curl client reads the redirect target without following it. GitHub
+sees your connection IP address and curl user agent. The request excludes your
+installed version, profile data and credentials. Only a newer stable aisw
+version can trigger a reminder. Update instructions come from the installed
+CLI. Nothing from the response is executed.
+
+Set `AISW_NO_UPDATE_CHECK=1` before launch to disable the check.
+[Release notices](config.md#release-notices) explains all controls.
+Provider tools still need their own connections for sign-in and model use.
 
 ## Switching safety
 

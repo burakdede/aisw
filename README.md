@@ -85,6 +85,16 @@ Windows binaries and checksums are on the [releases page](https://github.com/bur
 [VS Code and Cursor extension](https://marketplace.visualstudio.com/items?itemName=aisw.aisw-vscode)
 use the same profiles.
 
+### Updating
+
+Run `brew upgrade aisw` for Homebrew or `cargo install aisw --locked` for Cargo.
+For a shell installation, rerun the installer above. Check `aisw --version` and
+open a new terminal to reload the hook.
+
+Interactive launches check GitHub for updates in the background once a day.
+Set `AISW_NO_UPDATE_CHECK=1` for offline use or `AISW_NO_HINTS=1` to also hide
+the one-time feature hint. [Details](docs/config.md#release-notices)
+
 ## Quick start
 
 If you're signed in to Claude Code with your personal account, run the setup
@@ -171,6 +181,7 @@ for folder, remote and organization rules.
 | [Codex CLI](https://aiswitcher.dev/guides/codex-cli/switch-accounts/) | `codex` | ChatGPT sign-in, API key | macOS, Linux, Windows |
 | [Antigravity CLI](https://aiswitcher.dev/guides/antigravity/switch-accounts/) | `agy` | OAuth, API key | macOS, Linux, Windows |
 | [Gemini CLI](https://aiswitcher.dev/guides/gemini-cli/switch-accounts/) | `gemini` | Enterprise Google sign-in, Vertex AI, API key | macOS, Linux, Windows |
+| [DeepSeek Harness](https://aiswitcher.dev/guides/deepseek-harness/switch-accounts/) | `dsh` | Browser account or first-party API key | Local credential checks on macOS |
 
 Per-tool storage, state modes and limits are in
 [Supported tools](https://aiswitcher.dev/docs/supported-tools/).

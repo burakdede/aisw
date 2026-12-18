@@ -109,7 +109,7 @@ URL: https://burakdede.github.io/aisw/configuration/
 Section: reference
 Summary: aisw configuration file location, schema, field reference, directory layout, and AISW_HOME override.
 Source: https://github.com/burakdede/aisw/blob/main/docs/config.md
-Headings: Location | Permissions | Schema | Field reference | Workspace rules | Directory layout | Version compatibility
+Headings: Location | Release notices | Permissions | Schema | Field reference | Workspace rules | Directory layout | Version compatibility
 Common queries: aisw config.json | aisw configuration file | aisw AISW_HOME
 
 ## How It Works
@@ -127,7 +127,7 @@ URL: https://burakdede.github.io/aisw/security/
 Section: reference
 Summary: How aisw stores and protects credentials  -  local-only storage, OS keyring integration, file permissions, transactional writes, and OAuth flow safety.
 Source: https://github.com/burakdede/aisw/blob/main/docs/security.md
-Headings: Summary | Credential storage | What is stored and where | File permissions | OS keyring integration | No remote transmission | Switching safety | Transactional writes | Backups before destructive operations | Config locking | Input validation | Deletion | OAuth flows | Scope of access | Reporting a vulnerability
+Headings: Summary | Credential storage | What is stored and where | File permissions | OS keyring integration | Network boundary | Switching safety | Transactional writes | Backups before destructive operations | Config locking | Input validation | Deletion | OAuth flows | Scope of access | Reporting a vulnerability
 Common queries: aisw credential security | is aisw safe to use | aisw file permissions | aisw keychain security | aisw oauth safety
 
 ## Why aisw?

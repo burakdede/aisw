@@ -186,6 +186,16 @@ impl TestEnv {
 
     #[cfg(unix)]
     pub fn run_in_pty(&self, args: &[&str], input: &str) -> PtyRunResult {
+        self.run_in_pty_with_env(args, input, &[])
+    }
+
+    #[cfg(unix)]
+    pub fn run_in_pty_with_env(
+        &self,
+        args: &[&str],
+        input: &str,
+        vars: &[(&str, &str)],
+    ) -> PtyRunResult {
         let pty_system = native_pty_system();
         let pair = pty_system
             .openpty(PtySize {
@@ -202,6 +212,12 @@ impl TestEnv {
             cmd.arg(arg);
         }
         cmd.env("AISW_HOME", &self.aisw_home);
+        cmd.env("AISW_NO_UPDATE_CHECK", "1");
+        cmd.env_remove("AISW_NO_HINTS");
+        cmd.env_remove("CI");
+        for (key, value) in vars {
+            cmd.env(*key, *value);
+        }
         cmd.env("PATH", &self.bin_dir);
         cmd.env("HOME", &self.fake_home);
         cmd.env("AISW_TEST_USER_HOME", &self.fake_home);

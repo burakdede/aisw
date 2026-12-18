@@ -7,6 +7,7 @@ pub mod config;
 pub mod error;
 pub mod live_apply;
 pub mod machine;
+mod notices;
 pub mod output;
 pub mod profile;
 pub mod runtime;
@@ -34,6 +35,7 @@ use anyhow::Result;
 
 pub fn run() -> Result<()> {
     let argv: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    let bare_launch = argv.len() == 1;
     let clap_no_color = cli::preparse_no_color(&argv);
     let output_mode = match cli::preparse_output_mode(&argv) {
         cli::PreparsedOutputMode::Human => runtime::OutputMode::Human,
@@ -52,11 +54,17 @@ pub fn run() -> Result<()> {
                 );
                 std::process::exit(err.exit_code());
             }
+            if bare_launch {
+                let _ = err.print();
+                notices::show();
+                std::process::exit(err.exit_code());
+            }
             err.exit()
         }
     };
     runtime::configure(cli.non_interactive, cli.quiet, output_mode);
     runtime::set_command(cli.command.machine_name());
     output::configure(cli.no_color, cli.quiet);
+    notices::for_command(&cli);
     commands::dispatch(cli)
 }
