@@ -7,10 +7,17 @@ pub enum Tool {
     Codex,
     Gemini,
     Antigravity,
+    Deepseek,
 }
 
 impl Tool {
-    pub const ALL: [Tool; 4] = [Tool::Claude, Tool::Codex, Tool::Gemini, Tool::Antigravity];
+    pub const ALL: [Tool; 5] = [
+        Tool::Claude,
+        Tool::Codex,
+        Tool::Gemini,
+        Tool::Antigravity,
+        Tool::Deepseek,
+    ];
 
     pub fn binary_name(&self) -> &'static str {
         match self {
@@ -18,6 +25,7 @@ impl Tool {
             Tool::Codex => "codex",
             Tool::Gemini => "gemini",
             Tool::Antigravity => "agy",
+            Tool::Deepseek => "dsh",
         }
     }
 
@@ -27,6 +35,7 @@ impl Tool {
             Tool::Codex => "codex",
             Tool::Gemini => "gemini",
             Tool::Antigravity => "antigravity",
+            Tool::Deepseek => "deepseek",
         }
     }
 
@@ -37,6 +46,7 @@ impl Tool {
             Tool::Codex => "codex",
             Tool::Gemini => "gemini",
             Tool::Antigravity => "antigravity",
+            Tool::Deepseek => "deepseek",
         }
     }
 
@@ -55,6 +65,7 @@ impl Tool {
             Tool::Codex => "Codex CLI",
             Tool::Gemini => "Gemini CLI",
             Tool::Antigravity => "Antigravity CLI",
+            Tool::Deepseek => "DeepSeek Harness",
         }
     }
 

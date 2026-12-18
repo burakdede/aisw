@@ -90,6 +90,9 @@ impl CredentialBackend {
             (CredentialBackend::SystemKeyring, Tool::Claude | Tool::Codex | Tool::Antigravity) => {
                 Ok(())
             }
+            (CredentialBackend::SystemKeyring, Tool::Deepseek) => {
+                bail!("DeepSeek Harness owns its credentials. Use the file backend.")
+            }
             (CredentialBackend::SystemKeyring, Tool::Gemini) => bail!(
                 "credential backend '{}' is not supported for {}.\n  \
                  Gemini CLI auth remains file-managed because its local ~/.gemini state mixes \
@@ -234,6 +237,15 @@ impl ConfigStore {
     }
 
     pub fn add_profile(&self, tool: Tool, name: &str, meta: ProfileMeta) -> Result<Config> {
+        self.register_profile(tool, name, meta, false)
+    }
+    pub(crate) fn register_profile(
+        &self,
+        tool: Tool,
+        name: &str,
+        meta: ProfileMeta,
+        active: bool,
+    ) -> Result<Config> {
         self.with_mutating_config(|config| {
             let profiles = tool_profiles_mut(config, tool);
 
@@ -246,6 +258,9 @@ impl ConfigStore {
             }
 
             profiles.insert(name.to_owned(), meta);
+            if active {
+                *tool_active_mut(config, tool) = Some(name.to_owned());
+            }
             Ok(())
         })
     }
@@ -706,6 +721,8 @@ struct LegacyActiveProfiles {
     pub gemini: Option<String>,
     #[serde(default)]
     pub antigravity: Option<String>,
+    #[serde(default)]
+    pub deepseek: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -715,6 +732,8 @@ struct LegacyAllProfiles {
     pub gemini: HashMap<String, ProfileMeta>,
     #[serde(default)]
     pub antigravity: HashMap<String, ProfileMeta>,
+    #[serde(default)]
+    pub deepseek: HashMap<String, ProfileMeta>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -742,6 +761,8 @@ struct LegacyContextProfiles {
     pub gemini: Option<String>,
     #[serde(default)]
     pub antigravity: Option<String>,
+    #[serde(default)]
+    pub deepseek: Option<String>,
 }
 
 impl Serialize for ActiveProfiles {
@@ -754,6 +775,7 @@ impl Serialize for ActiveProfiles {
             codex: self.get(Tool::Codex).cloned().flatten(),
             gemini: self.get(Tool::Gemini).cloned().flatten(),
             antigravity: self.get(Tool::Antigravity).cloned().flatten(),
+            deepseek: self.get(Tool::Deepseek).cloned().flatten(),
         }
         .serialize(serializer)
     }
@@ -770,6 +792,7 @@ impl<'de> Deserialize<'de> for ActiveProfiles {
         inner.insert(Tool::Codex, legacy.codex);
         inner.insert(Tool::Gemini, legacy.gemini);
         inner.insert(Tool::Antigravity, legacy.antigravity);
+        inner.insert(Tool::Deepseek, legacy.deepseek);
         Ok(Self(inner))
     }
 }
@@ -784,6 +807,7 @@ impl Serialize for AllProfiles {
             codex: self.get(Tool::Codex).cloned().unwrap_or_default(),
             gemini: self.get(Tool::Gemini).cloned().unwrap_or_default(),
             antigravity: self.get(Tool::Antigravity).cloned().unwrap_or_default(),
+            deepseek: self.get(Tool::Deepseek).cloned().unwrap_or_default(),
         }
         .serialize(serializer)
     }
@@ -800,6 +824,7 @@ impl<'de> Deserialize<'de> for AllProfiles {
         inner.insert(Tool::Codex, legacy.codex);
         inner.insert(Tool::Gemini, legacy.gemini);
         inner.insert(Tool::Antigravity, legacy.antigravity);
+        inner.insert(Tool::Deepseek, legacy.deepseek);
         Ok(Self(inner))
     }
 }
@@ -814,6 +839,7 @@ impl Serialize for ContextProfiles {
             codex: self.get(Tool::Codex).map(str::to_owned),
             gemini: self.get(Tool::Gemini).map(str::to_owned),
             antigravity: self.get(Tool::Antigravity).map(str::to_owned),
+            deepseek: self.get(Tool::Deepseek).map(str::to_owned),
         }
         .serialize(serializer)
     }
@@ -837,6 +863,9 @@ impl<'de> Deserialize<'de> for ContextProfiles {
         }
         if let Some(profile) = legacy.antigravity {
             inner.insert(Tool::Antigravity, profile);
+        }
+        if let Some(profile) = legacy.deepseek {
+            inner.insert(Tool::Deepseek, profile);
         }
         Ok(Self(inner))
     }
@@ -897,6 +926,7 @@ impl From<ContextProfiles> for LegacyContextProfiles {
             codex: value.get(Tool::Codex).map(str::to_owned),
             gemini: value.get(Tool::Gemini).map(str::to_owned),
             antigravity: value.get(Tool::Antigravity).map(str::to_owned),
+            deepseek: value.get(Tool::Deepseek).map(str::to_owned),
         }
     }
 }
@@ -915,6 +945,9 @@ impl From<LegacyContextProfiles> for ContextProfiles {
         }
         if let Some(profile) = value.antigravity {
             profiles.insert(Tool::Antigravity, profile);
+        }
+        if let Some(profile) = value.deepseek {
+            profiles.insert(Tool::Deepseek, profile);
         }
         profiles
     }

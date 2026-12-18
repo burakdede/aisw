@@ -19,7 +19,7 @@ head:
     attrs:
       type: application/ld+json
     content: >-
-      {"@context":"https://schema.org","@graph":[{"@type":"TechArticle","name":"Shell Integration","headline":"Shell Integration","description":"Install and configure the aisw shell hook for bash, zsh, fish, and PowerShell. Understand what the hook does, how workspace guardrails work, and how shell completions work.","url":"https://burakdede.github.io/aisw/shell-integration/","inLanguage":"en","keywords":"aisw, claude code, codex cli, antigravity cli, agy, gemini cli, account switching, profile manager, credential switching, multiple accounts, work personal accounts, ai coding agent, coding agent account switcher, coding agent profile switch, work personal client profiles, repo account guardrails, anthropic account manager, openai codex account, google antigravity cli account, cli tooling, developer tool, shell integration, reference","image":"https://burakdede.github.io/aisw/aisw-512.png","isPartOf":{"@type":"WebSite","name":"aisw Documentation","url":"https://burakdede.github.io/aisw/"},"about":{"@type":"SoftwareApplication","name":"aisw","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows","softwareVersion":"0.3.13","url":"https://github.com/burakdede/aisw","image":"https://burakdede.github.io/aisw/aisw-512.png"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentation","item":"https://burakdede.github.io/aisw/"},{"@type":"ListItem","position":2,"name":"Shell Integration","item":"https://burakdede.github.io/aisw/shell-integration/"}]}]}
+      {"@context":"https://schema.org","@graph":[{"@type":"TechArticle","name":"Shell Integration","headline":"Shell Integration","description":"Install and configure the aisw shell hook for bash, zsh, fish, and PowerShell. Understand what the hook does, how workspace guardrails work, and how shell completions work.","url":"https://burakdede.github.io/aisw/shell-integration/","inLanguage":"en","keywords":"aisw, claude code, codex cli, antigravity cli, agy, gemini cli, account switching, profile manager, credential switching, multiple accounts, work personal accounts, ai coding agent, coding agent account switcher, coding agent profile switch, work personal client profiles, repo account guardrails, anthropic account manager, openai codex account, google antigravity cli account, cli tooling, developer tool, shell integration, reference","image":"https://burakdede.github.io/aisw/aisw-512.png","isPartOf":{"@type":"WebSite","name":"aisw Documentation","url":"https://burakdede.github.io/aisw/"},"about":{"@type":"SoftwareApplication","name":"aisw","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows","softwareVersion":"0.3.14","url":"https://github.com/burakdede/aisw","image":"https://burakdede.github.io/aisw/aisw-512.png"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Documentation","item":"https://burakdede.github.io/aisw/"},{"@type":"ListItem","position":2,"name":"Shell Integration","item":"https://burakdede.github.io/aisw/shell-integration/"}]}]}
 ---
 
 The shell hook applies profile changes to the current shell. Without it,
@@ -28,8 +28,8 @@ credential files, but cannot update the parent shell. Environment-based auth,
 including Claude API keys, requires the hook or evaluated `--emit-env` output.
 The hook adds two capabilities:
 
-1. Applying environment variable exports (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`) into the current shell session when you run `aisw use` or `aisw context use`.
-2. Wrapping `claude`, `codex`, `agy`, and `gemini` so that [workspace guardrails](/aisw/workspace/) are enforced before each launch.
+1. Applying environment variable exports (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `DSH_HOME`) into the current shell session when you run `aisw use` or `aisw context use`.
+2. Wrapping `claude`, `codex`, `agy`, `dsh` (DeepSeek Harness), and `gemini` so that [workspace guardrails](/aisw/workspace/) are enforced before each launch.
 
 ## Install
 
@@ -123,16 +123,15 @@ The `aisw` shell function intercepts `aisw use ...` and `aisw context use ...`:
 
 Explicit `--emit-env`, `--json` and `--progress-json` calls pass directly to the
 binary. The hook preserves their output and exit status without evaluating it.
-For ordinary interactive switching, it:
+For interactive switches, the hook previews the exports without committing a
+selection. It applies the switch under the proposed environment and keeps those
+exports only after the live credential checks succeed. A failed switch returns
+an error and preserves the previous shell environment.
 
-1. Runs the command with `--emit-env` to calculate the selected state and print shell exports to stdout.
-2. Evals those exports so `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, and `GEMINI_API_KEY` are set immediately in the current session.
-3. Runs the command again so credentials are applied to the root the agent will read, then passes all other subcommands through to the binary unchanged.
-
-If activation fails while generating exports, the hook shows the error, returns
-failure and leaves the previous shell environment intact. It does not evaluate
-failed output or retry the failed activation. A later activation failure also
-remains a failure; the workspace prompt check cannot overwrite its exit status.
+For example, if a second tool fails during a context switch, `DSH_HOME` still
+points to the previous DeepSeek profile. The hook never exports a DeepSeek key.
+After a successful switch, start a new `dsh web --port 0` process. An existing
+Harness tab stays connected to its original server.
 
 Conflicting external authentication is preserved. The error names the variable
 and shows the command for your shell to clear it. If you want the selected AISW
@@ -157,7 +156,7 @@ eval "$(aisw context use acme --emit-env)"
 
 ### Workspace guard wrappers
 
-The hook also wraps `claude`, `codex`, `agy`, and `gemini` (Antigravity). Before each launch, it runs `aisw workspace check --tool <tool>`. If a workspace binding is set for the current directory and the active context does not match:
+The hook also wraps `claude`, `codex`, `agy`, `dsh` (DeepSeek Harness), and `gemini`. Before each launch, it runs `aisw workspace check --tool <tool>`. If a workspace binding is set for the current directory and the active context does not match:
 
 - In `warn` mode: a warning is printed to stderr. The agent launches anyway.
 - In `strict` mode: the launch is blocked with an error and a remediation command.

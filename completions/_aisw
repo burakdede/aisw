@@ -15,6 +15,9 @@ _aisw() {
 
     local context curcontext="$curcontext" state line
     _arguments "${_arguments_options[@]}" : \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
 '-h[Print help]' \
 '--help[Print help]' \
 '-V[Print version]' \
@@ -28,25 +31,58 @@ _aisw() {
         (( CURRENT += 1 ))
         curcontext="${curcontext%:*:*}:aisw-command-$line[1]:"
         case $line[1] in
-            (add)
+            (version)
 _arguments "${_arguments_options[@]}" : \
-'--api-key=[API key — skips the interactive auth method prompt]:KEY:_default' \
-'--label=[Human-readable label for this profile]:TEXT:_default' \
-'--credential-backend=[Where aisw stores this profile'\''s managed credentials]:CREDENTIAL_BACKEND:(file system-keyring)' \
-'--set-active[Switch to this profile immediately after adding]' \
-'(--api-key --from-live)--from-env[Use the tool'\''s standard environment variable instead of interactive prompts]' \
-'(--api-key --from-env)--from-live[Capture live credentials from the tool'\''s current config without launching a login flow]' \
-'--yes[Overwrite an existing profile without prompting (only used with --from-live)]' \
+'--json[Output as JSON]' \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
 '-h[Print help]' \
 '--help[Print help]' \
 '-V[Print version]' \
 '--version[Print version]' \
-':tool -- Tool to add a profile for:(claude codex gemini)' \
+&& ret=0
+;;
+(capabilities)
+_arguments "${_arguments_options[@]}" : \
+'--json[Output as JSON]' \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
+'-h[Print help]' \
+'--help[Print help]' \
+'-V[Print version]' \
+'--version[Print version]' \
+&& ret=0
+;;
+(add)
+_arguments "${_arguments_options[@]}" : \
+'--api-key=[API key — skips the interactive auth method prompt]:KEY:_default' \
+'--label=[Human-readable label for this profile]:TEXT:_default' \
+'--credential-backend=[Where aisw stores this profile'\''s managed credentials]:CREDENTIAL_BACKEND:(file system-keyring)' \
+'(--api-key --from-env --from-live)--api-key-stdin[API key read from stdin until EOF]' \
+'--set-active[Switch to this profile immediately after adding]' \
+'(--api-key)--from-env[Use the tool'\''s standard environment variable instead of interactive prompts]' \
+'(--api-key --from-env)--from-live[Capture live credentials from the tool'\''s current config — no login flow launched]' \
+'--yes[Overwrite an existing profile without prompting (only meaningful with --from-live)]' \
+'--json[Output result as JSON]' \
+'--progress-json[Stream progress as newline-delimited JSON]' \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
+'-h[Print help]' \
+'--help[Print help]' \
+'-V[Print version]' \
+'--version[Print version]' \
+':tool -- Tool to add a profile for:(claude codex gemini antigravity deepseek)' \
 ':profile_name -- Name for this profile (alphanumeric, hyphens, underscores, max 32 chars):_default' \
 && ret=0
 ;;
 (context)
 _arguments "${_arguments_options[@]}" : \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
 '-h[Print help]' \
 '--help[Print help]' \
 '-V[Print version]' \
@@ -66,17 +102,26 @@ _arguments "${_arguments_options[@]}" : \
 '--claude=[Claude profile to include]:PROFILE:_default' \
 '--codex=[Codex profile to include]:PROFILE:_default' \
 '--gemini=[Gemini profile to include]:PROFILE:_default' \
+'--antigravity=[Antigravity profile to include]:PROFILE:_default' \
+'--deepseek=[DeepSeek Harness profile]:PROFILE:_default' \
+'--json[Output result as JSON]' \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
 '-h[Print help]' \
 '--help[Print help]' \
 '-V[Print version]' \
 '--version[Print version]' \
-':context_name -- Name for this context:_default' \
+':context_name -- Name for this context (alphanumeric, hyphens, underscores, max 32 chars):_default' \
 && ret=0
 ;;
 (list)
 _arguments "${_arguments_options[@]}" : \
 '--search=[Filter by context name or mapped profile text]:SEARCH:_default' \
 '--json[Output as JSON]' \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
 '-h[Print help]' \
 '--help[Print help]' \
 '-V[Print version]' \
@@ -85,8 +130,12 @@ _arguments "${_arguments_options[@]}" : \
 ;;
 (use)
 _arguments "${_arguments_options[@]}" : \
-'--state-mode=[Claude/Codex only: choose whether switching keeps shared local state or isolates it per profile]:STATE_MODE:(isolated shared)' \
+'--state-mode=[Claude/Codex only\: choose whether switching keeps shared local state or isolates it per profile]:STATE_MODE:(isolated shared)' \
 '--emit-env[Print shell export statements to stdout instead of applying them directly. Used internally by the shell hook — not intended for direct use]' \
+'--json[Output result as JSON]' \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
 '-h[Print help]' \
 '--help[Print help]' \
 '-V[Print version]' \
@@ -99,6 +148,12 @@ _arguments "${_arguments_options[@]}" : \
 '--claude=[Claude profile to set]:PROFILE:_default' \
 '--codex=[Codex profile to set]:PROFILE:_default' \
 '--gemini=[Gemini profile to set]:PROFILE:_default' \
+'--antigravity=[Antigravity profile to set]:PROFILE:_default' \
+'--deepseek=[DeepSeek Harness profile]:PROFILE:_default' \
+'--json[Output result as JSON]' \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
 '-h[Print help]' \
 '--help[Print help]' \
 '-V[Print version]' \
@@ -111,6 +166,12 @@ _arguments "${_arguments_options[@]}" : \
 '--claude[Remove the Claude mapping]' \
 '--codex[Remove the Codex mapping]' \
 '--gemini[Remove the Gemini mapping]' \
+'--antigravity[Remove the Antigravity mapping]' \
+'--deepseek[Remove the DeepSeek mapping]' \
+'--json[Output result as JSON]' \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
 '-h[Print help]' \
 '--help[Print help]' \
 '-V[Print version]' \
@@ -121,6 +182,10 @@ _arguments "${_arguments_options[@]}" : \
 (remove)
 _arguments "${_arguments_options[@]}" : \
 '--yes[Skip the confirmation prompt]' \
+'--json[Output result as JSON]' \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
 '-h[Print help]' \
 '--help[Print help]' \
 '-V[Print version]' \
@@ -130,6 +195,10 @@ _arguments "${_arguments_options[@]}" : \
 ;;
 (rename)
 _arguments "${_arguments_options[@]}" : \
+'--json[Output result as JSON]' \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
 '-h[Print help]' \
 '--help[Print help]' \
 '-V[Print version]' \
@@ -138,65 +207,135 @@ _arguments "${_arguments_options[@]}" : \
 ':new_name -- New context name:_default' \
 && ret=0
 ;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+":: :_aisw__context__help_commands" \
+"*::: :->help" \
+&& ret=0
+
+    case $state in
+    (help)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:aisw-context-help-command-$line[1]:"
+        case $line[1] in
+            (create)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(list)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(use)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(set)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(unset)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(remove)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(rename)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
         esac
     ;;
 esac
 ;;
 (use)
 _arguments "${_arguments_options[@]}" : \
-'--state-mode=[Claude/Codex only: choose whether switching keeps shared local state or isolates it per profile]:STATE_MODE:(isolated shared)' \
-'--all[Switch all tools to same-named profile in one command]' \
+'--state-mode=[Claude/Codex only\: choose whether switching keeps shared local state or isolates it per profile]:STATE_MODE:(isolated shared)' \
 '--profile=[Profile name when using --all]:PROFILE:_default' \
 '--emit-env[Print shell export statements to stdout instead of applying them directly. Used internally by the shell hook — not intended for direct use]' \
+'--all[Switch all tools to same-named profile in one command]' \
+'--json[Output result as JSON]' \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
 '-h[Print help]' \
 '--help[Print help]' \
 '-V[Print version]' \
 '--version[Print version]' \
-':tool -- Tool to switch:(claude codex gemini)' \
-':profile_name -- Profile to activate:_default' \
+'::tool -- Tool to switch (omit to use --all):(claude codex gemini antigravity deepseek)' \
+'::profile_name -- Profile to activate (required when tool is specified; for --all use --all-profile):_default' \
 && ret=0
 ;;
 (list)
 _arguments "${_arguments_options[@]}" : \
+'()--tool=[Filter output to a specific tool]:TOOL_FILTER:(claude codex gemini antigravity deepseek)' \
+'--search=[Filter by profile name or label]:SEARCH:_default' \
+'--sort=[Sort output rows]:SORT:(name recent)' \
+'--active-only[Show only active profiles]' \
 '--json[Output as JSON]' \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
 '-h[Print help]' \
 '--help[Print help]' \
 '-V[Print version]' \
 '--version[Print version]' \
-'::tool -- Filter output to a specific tool:(claude codex gemini)' \
+'::tool -- Filter output to a specific tool:(claude codex gemini antigravity deepseek)' \
 && ret=0
 ;;
 (remove)
 _arguments "${_arguments_options[@]}" : \
 '--yes[Skip the confirmation prompt]' \
 '--force[Allow removing the currently active profile]' \
+'--json[Output result as JSON]' \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
 '-h[Print help]' \
 '--help[Print help]' \
 '-V[Print version]' \
 '--version[Print version]' \
-':tool -- Tool the profile belongs to:(claude codex gemini)' \
-':profile_name -- Profile to remove:_default' \
+':tool -- Tool the profile belongs to:(claude codex gemini antigravity deepseek)' \
+'::profile_name -- Profile to remove (omit to choose interactively in TTY mode):_default' \
 && ret=0
 ;;
 (rename)
 _arguments "${_arguments_options[@]}" : \
+'--json[Output result as JSON]' \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
 '-h[Print help]' \
 '--help[Print help]' \
 '-V[Print version]' \
 '--version[Print version]' \
-':tool -- Tool the profile belongs to:(claude codex gemini)' \
-':old_name -- Existing profile name:_default' \
-':new_name -- New profile name:_default' \
+':tool -- Tool the profile belongs to:(claude codex gemini antigravity deepseek)' \
+'::old_name -- Existing profile name (omit to choose interactively in TTY mode):_default' \
+'::new_name -- New profile name. When old name is omitted, pass only this value:_default' \
 && ret=0
 ;;
 (status)
 _arguments "${_arguments_options[@]}" : \
-'--tool=[Filter output to a specific tool]:TOOL:(claude codex gemini)' \
+'--tool=[Filter output to a specific tool]:TOOL:(claude codex gemini antigravity deepseek)' \
 '--search=[Filter by tool/profile/auth/backend text]:SEARCH:_default' \
 '--sort=[Sort output rows]:SORT:(name recent)' \
 '--active-only[Show only tools with an active profile]' \
 '--context[Include derived context information]' \
 '--json[Output as JSON]' \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
 '-h[Print help]' \
 '--help[Print help]' \
 '-V[Print version]' \
@@ -206,6 +345,26 @@ _arguments "${_arguments_options[@]}" : \
 (init)
 _arguments "${_arguments_options[@]}" : \
 '--yes[Answer yes to all confirmation prompts]' \
+'--json[Output result as JSON]' \
+'--no-shell-hook[Do not install or modify shell hook files]' \
+'--detect-live[Detect existing live upstream credentials without importing them]' \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
+'-h[Print help]' \
+'--help[Print help]' \
+'-V[Print version]' \
+'--version[Print version]' \
+&& ret=0
+;;
+(uninstall)
+_arguments "${_arguments_options[@]}" : \
+'--remove-data[Delete AISW_HOME (profiles, config, backups) after removing shell integration]' \
+'--dry-run[Show what would be removed without changing any files. Recommended before uninstalling]' \
+'--yes[Skip the confirmation prompt]' \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
 '-h[Print help]' \
 '--help[Print help]' \
 '-V[Print version]' \
@@ -214,24 +373,21 @@ _arguments "${_arguments_options[@]}" : \
 ;;
 (shell-hook)
 _arguments "${_arguments_options[@]}" : \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
 '-h[Print help]' \
 '--help[Print help]' \
 '-V[Print version]' \
 '--version[Print version]' \
-':shell -- Shell to generate the hook for:(bash zsh fish)' \
-&& ret=0
-;;
-(doctor)
-_arguments "${_arguments_options[@]}" : \
-'--json[Output results as JSON]' \
-'-h[Print help]' \
-'--help[Print help]' \
-'-V[Print version]' \
-'--version[Print version]' \
+':shell -- Shell to generate the hook for:(bash zsh fish pwsh)' \
 && ret=0
 ;;
 (backup)
 _arguments "${_arguments_options[@]}" : \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
 '-h[Print help]' \
 '--help[Print help]' \
 '-V[Print version]' \
@@ -248,6 +404,14 @@ _arguments "${_arguments_options[@]}" : \
         case $line[1] in
             (list)
 _arguments "${_arguments_options[@]}" : \
+'--tool=[Filter output to a specific tool]:TOOL:(claude codex gemini antigravity deepseek)' \
+'--search=[Filter by backup id, tool, or profile text]:SEARCH:_default' \
+'--sort=[Sort output rows]:SORT:(name recent)' \
+'--active-only[Show only backups of currently active profiles]' \
+'--json[Output as JSON]' \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
 '-h[Print help]' \
 '--help[Print help]' \
 '-V[Print version]' \
@@ -257,11 +421,15 @@ _arguments "${_arguments_options[@]}" : \
 (restore)
 _arguments "${_arguments_options[@]}" : \
 '--yes[Skip the confirmation prompt]' \
+'--json[Output result as JSON]' \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
 '-h[Print help]' \
 '--help[Print help]' \
 '-V[Print version]' \
 '--version[Print version]' \
-':backup_id -- Backup id to restore (from '\''aisw backup list'\''):_default' \
+'::backup_id -- Backup id to restore (from '\''aisw backup list'\''; omit to choose interactively in TTY mode):_default' \
 && ret=0
 ;;
 (help)
@@ -296,6 +464,253 @@ esac
     ;;
 esac
 ;;
+(doctor)
+_arguments "${_arguments_options[@]}" : \
+'--json[Output results as JSON]' \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
+'-h[Print help]' \
+'--help[Print help]' \
+'-V[Print version]' \
+'--version[Print version]' \
+&& ret=0
+;;
+(verify)
+_arguments "${_arguments_options[@]}" : \
+'--json[Output results as JSON]' \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
+'-h[Print help]' \
+'--help[Print help]' \
+'-V[Print version]' \
+'--version[Print version]' \
+&& ret=0
+;;
+(repair)
+_arguments "${_arguments_options[@]}" : \
+'*--fix=[Limit repairs to one or more fix categories]:FIX:(home permissions)' \
+'--json[Output results as JSON]' \
+'(--apply)--dry-run[Preview safe repair actions without mutating files]' \
+'--apply[Apply the selected safe fixes]' \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
+'-h[Print help]' \
+'--help[Print help]' \
+'-V[Print version]' \
+'--version[Print version]' \
+&& ret=0
+;;
+(project-bindings)
+_arguments "${_arguments_options[@]}" : \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
+'-h[Print help]' \
+'--help[Print help]' \
+'-V[Print version]' \
+'--version[Print version]' \
+":: :_aisw__project-bindings_commands" \
+"*::: :->project-bindings" \
+&& ret=0
+
+    case $state in
+    (project-bindings)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:aisw-project-bindings-command-$line[1]:"
+        case $line[1] in
+            (list)
+_arguments "${_arguments_options[@]}" : \
+'--json[Output as JSON]' \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
+'-h[Print help]' \
+'--help[Print help]' \
+'-V[Print version]' \
+'--version[Print version]' \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+":: :_aisw__project-bindings__help_commands" \
+"*::: :->help" \
+&& ret=0
+
+    case $state in
+    (help)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:aisw-project-bindings-help-command-$line[1]:"
+        case $line[1] in
+            (list)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
+        esac
+    ;;
+esac
+;;
+(workspace)
+_arguments "${_arguments_options[@]}" : \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
+'-h[Print help]' \
+'--help[Print help]' \
+'-V[Print version]' \
+'--version[Print version]' \
+":: :_aisw__workspace_commands" \
+"*::: :->workspace" \
+&& ret=0
+
+    case $state in
+    (workspace)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:aisw-workspace-command-$line[1]:"
+        case $line[1] in
+            (bind)
+_arguments "${_arguments_options[@]}" : \
+'--context=[Context to bind the workspace to]:CONTEXT:_default' \
+'(--default)--git-remote=[Bind a git remote pattern like github.com/acme/*]:PATTERN:_default' \
+'(--git-remote)--default[Set the default context when no workspace-specific rule matches]' \
+'--json[Output result as JSON]' \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
+'-h[Print help]' \
+'--help[Print help]' \
+'-V[Print version]' \
+'--version[Print version]' \
+'::path -- Path to bind. In a git repo this writes .git/info/aisw.json by default:_default' \
+&& ret=0
+;;
+(unbind)
+_arguments "${_arguments_options[@]}" : \
+'(--default)--git-remote=[Remove a git remote pattern like github.com/acme/*]:PATTERN:_default' \
+'(--git-remote)--default[Remove the default context when no workspace-specific rule matches]' \
+'--json[Output result as JSON]' \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
+'-h[Print help]' \
+'--help[Print help]' \
+'-V[Print version]' \
+'--version[Print version]' \
+'::path -- Path to unbind. In a git repo this removes .git/info/aisw.json by default:_default' \
+&& ret=0
+;;
+(status)
+_arguments "${_arguments_options[@]}" : \
+'--json[Output as JSON]' \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
+'-h[Print help]' \
+'--help[Print help]' \
+'-V[Print version]' \
+'--version[Print version]' \
+&& ret=0
+;;
+(doctor)
+_arguments "${_arguments_options[@]}" : \
+'--json[Output as JSON]' \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
+'-h[Print help]' \
+'--help[Print help]' \
+'-V[Print version]' \
+'--version[Print version]' \
+&& ret=0
+;;
+(guard)
+_arguments "${_arguments_options[@]}" : \
+'--mode=[Default workspace guard mode]:MODE:(warn strict)' \
+'--json[Output result as JSON]' \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
+'-h[Print help]' \
+'--help[Print help]' \
+'-V[Print version]' \
+'--version[Print version]' \
+&& ret=0
+;;
+(check)
+_arguments "${_arguments_options[@]}" : \
+'--tool=[]:TOOL:(claude codex gemini antigravity deepseek)' \
+'--dsh-override[]' \
+'--prompt[]' \
+'--no-color[Disable colored output]' \
+'--non-interactive[Disable all interactive prompting; commands must be fully specified]' \
+'--quiet[Suppress human-oriented presentation output]' \
+'-h[Print help]' \
+'--help[Print help]' \
+'-V[Print version]' \
+'--version[Print version]' \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+":: :_aisw__workspace__help_commands" \
+"*::: :->help" \
+&& ret=0
+
+    case $state in
+    (help)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:aisw-workspace-help-command-$line[1]:"
+        case $line[1] in
+            (bind)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(unbind)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(status)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(doctor)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(guard)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(check)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
+        esac
+    ;;
+esac
+;;
 (help)
 _arguments "${_arguments_options[@]}" : \
 ":: :_aisw__help_commands" \
@@ -308,9 +723,61 @@ _arguments "${_arguments_options[@]}" : \
         (( CURRENT += 1 ))
         curcontext="${curcontext%:*:*}:aisw-help-command-$line[1]:"
         case $line[1] in
-            (add)
+            (version)
 _arguments "${_arguments_options[@]}" : \
 && ret=0
+;;
+(capabilities)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(add)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(context)
+_arguments "${_arguments_options[@]}" : \
+":: :_aisw__help__context_commands" \
+"*::: :->context" \
+&& ret=0
+
+    case $state in
+    (context)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:aisw-help-context-command-$line[1]:"
+        case $line[1] in
+            (create)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(list)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(use)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(set)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(unset)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(remove)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(rename)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
 ;;
 (use)
 _arguments "${_arguments_options[@]}" : \
@@ -333,6 +800,10 @@ _arguments "${_arguments_options[@]}" : \
 && ret=0
 ;;
 (init)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(uninstall)
 _arguments "${_arguments_options[@]}" : \
 && ret=0
 ;;
@@ -364,6 +835,78 @@ _arguments "${_arguments_options[@]}" : \
     ;;
 esac
 ;;
+(doctor)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(verify)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(repair)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(project-bindings)
+_arguments "${_arguments_options[@]}" : \
+":: :_aisw__help__project-bindings_commands" \
+"*::: :->project-bindings" \
+&& ret=0
+
+    case $state in
+    (project-bindings)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:aisw-help-project-bindings-command-$line[1]:"
+        case $line[1] in
+            (list)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
+(workspace)
+_arguments "${_arguments_options[@]}" : \
+":: :_aisw__help__workspace_commands" \
+"*::: :->workspace" \
+&& ret=0
+
+    case $state in
+    (workspace)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:aisw-help-workspace-command-$line[1]:"
+        case $line[1] in
+            (bind)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(unbind)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(status)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(doctor)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(guard)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(check)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
 (help)
 _arguments "${_arguments_options[@]}" : \
 && ret=0
@@ -380,6 +923,8 @@ esac
 (( $+functions[_aisw_commands] )) ||
 _aisw_commands() {
     local commands; commands=(
+'version:Show CLI version details' \
+'capabilities:Show supported machine-readable capabilities' \
 'add:Add a new account profile for a tool' \
 'context:Manage named multi-tool contexts' \
 'use:Switch the active account for a tool' \
@@ -387,10 +932,15 @@ _aisw_commands() {
 'remove:Remove a stored profile' \
 'rename:Rename a stored profile' \
 'status:Show current active profiles and credential status' \
-'init:First-run setup\: shell integration and credential import' \
+'init:First-run setup\: shell integration and import of current live upstream credentials' \
+'uninstall:Remove aisw shell integration and optionally delete aisw-managed data' \
 'shell-hook:Print the shell integration hook for the given shell' \
 'backup:Manage credential backups' \
 'doctor:Run a health check on the aisw installation and tool environment' \
+'verify:Verify that aisw-managed state and live tool state are coherent' \
+'repair:Repair safe local aisw state issues such as missing home/config or broad permissions' \
+'project-bindings:List saved workspace/project binding rules for GUI and automation' \
+'workspace:Bind workspaces to expected contexts and enforce guardrails' \
 'help:Print this message or the help of the given subcommand(s)' \
     )
     _describe -t commands 'aisw commands' commands "$@"
@@ -399,19 +949,6 @@ _aisw_commands() {
 _aisw__add_commands() {
     local commands; commands=()
     _describe -t commands 'aisw add commands' commands "$@"
-}
-(( $+functions[_aisw__context_commands] )) ||
-_aisw__context_commands() {
-    local commands; commands=(
-'create:Create a named context that maps tools to profiles' \
-'list:Show saved contexts' \
-'use:Activate a saved context' \
-'set:Set or replace tool mappings in an existing context' \
-'unset:Remove tool mappings from an existing context' \
-'remove:Remove a saved context' \
-'rename:Rename a saved context' \
-    )
-    _describe -t commands 'aisw context commands' commands "$@"
 }
 (( $+functions[_aisw__backup_commands] )) ||
 _aisw__backup_commands() {
@@ -456,9 +993,124 @@ _aisw__backup__restore_commands() {
     local commands; commands=()
     _describe -t commands 'aisw backup restore commands' commands "$@"
 }
+(( $+functions[_aisw__capabilities_commands] )) ||
+_aisw__capabilities_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw capabilities commands' commands "$@"
+}
+(( $+functions[_aisw__context_commands] )) ||
+_aisw__context_commands() {
+    local commands; commands=(
+'create:Create a named context that maps tools to profiles' \
+'list:Show saved contexts' \
+'use:Activate a saved context' \
+'set:Set or replace tool mappings in an existing context' \
+'unset:Remove tool mappings from an existing context' \
+'remove:Remove a saved context' \
+'rename:Rename a saved context' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'aisw context commands' commands "$@"
+}
+(( $+functions[_aisw__context__create_commands] )) ||
+_aisw__context__create_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw context create commands' commands "$@"
+}
+(( $+functions[_aisw__context__help_commands] )) ||
+_aisw__context__help_commands() {
+    local commands; commands=(
+'create:Create a named context that maps tools to profiles' \
+'list:Show saved contexts' \
+'use:Activate a saved context' \
+'set:Set or replace tool mappings in an existing context' \
+'unset:Remove tool mappings from an existing context' \
+'remove:Remove a saved context' \
+'rename:Rename a saved context' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'aisw context help commands' commands "$@"
+}
+(( $+functions[_aisw__context__help__create_commands] )) ||
+_aisw__context__help__create_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw context help create commands' commands "$@"
+}
+(( $+functions[_aisw__context__help__help_commands] )) ||
+_aisw__context__help__help_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw context help help commands' commands "$@"
+}
+(( $+functions[_aisw__context__help__list_commands] )) ||
+_aisw__context__help__list_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw context help list commands' commands "$@"
+}
+(( $+functions[_aisw__context__help__remove_commands] )) ||
+_aisw__context__help__remove_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw context help remove commands' commands "$@"
+}
+(( $+functions[_aisw__context__help__rename_commands] )) ||
+_aisw__context__help__rename_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw context help rename commands' commands "$@"
+}
+(( $+functions[_aisw__context__help__set_commands] )) ||
+_aisw__context__help__set_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw context help set commands' commands "$@"
+}
+(( $+functions[_aisw__context__help__unset_commands] )) ||
+_aisw__context__help__unset_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw context help unset commands' commands "$@"
+}
+(( $+functions[_aisw__context__help__use_commands] )) ||
+_aisw__context__help__use_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw context help use commands' commands "$@"
+}
+(( $+functions[_aisw__context__list_commands] )) ||
+_aisw__context__list_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw context list commands' commands "$@"
+}
+(( $+functions[_aisw__context__remove_commands] )) ||
+_aisw__context__remove_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw context remove commands' commands "$@"
+}
+(( $+functions[_aisw__context__rename_commands] )) ||
+_aisw__context__rename_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw context rename commands' commands "$@"
+}
+(( $+functions[_aisw__context__set_commands] )) ||
+_aisw__context__set_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw context set commands' commands "$@"
+}
+(( $+functions[_aisw__context__unset_commands] )) ||
+_aisw__context__unset_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw context unset commands' commands "$@"
+}
+(( $+functions[_aisw__context__use_commands] )) ||
+_aisw__context__use_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw context use commands' commands "$@"
+}
+(( $+functions[_aisw__doctor_commands] )) ||
+_aisw__doctor_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw doctor commands' commands "$@"
+}
 (( $+functions[_aisw__help_commands] )) ||
 _aisw__help_commands() {
     local commands; commands=(
+'version:Show CLI version details' \
+'capabilities:Show supported machine-readable capabilities' \
 'add:Add a new account profile for a tool' \
 'context:Manage named multi-tool contexts' \
 'use:Switch the active account for a tool' \
@@ -466,10 +1118,15 @@ _aisw__help_commands() {
 'remove:Remove a stored profile' \
 'rename:Rename a stored profile' \
 'status:Show current active profiles and credential status' \
-'init:First-run setup\: shell integration and credential import' \
+'init:First-run setup\: shell integration and import of current live upstream credentials' \
+'uninstall:Remove aisw shell integration and optionally delete aisw-managed data' \
 'shell-hook:Print the shell integration hook for the given shell' \
 'backup:Manage credential backups' \
 'doctor:Run a health check on the aisw installation and tool environment' \
+'verify:Verify that aisw-managed state and live tool state are coherent' \
+'repair:Repair safe local aisw state issues such as missing home/config or broad permissions' \
+'project-bindings:List saved workspace/project binding rules for GUI and automation' \
+'workspace:Bind workspaces to expected contexts and enforce guardrails' \
 'help:Print this message or the help of the given subcommand(s)' \
     )
     _describe -t commands 'aisw help commands' commands "$@"
@@ -497,6 +1154,64 @@ _aisw__help__backup__restore_commands() {
     local commands; commands=()
     _describe -t commands 'aisw help backup restore commands' commands "$@"
 }
+(( $+functions[_aisw__help__capabilities_commands] )) ||
+_aisw__help__capabilities_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw help capabilities commands' commands "$@"
+}
+(( $+functions[_aisw__help__context_commands] )) ||
+_aisw__help__context_commands() {
+    local commands; commands=(
+'create:Create a named context that maps tools to profiles' \
+'list:Show saved contexts' \
+'use:Activate a saved context' \
+'set:Set or replace tool mappings in an existing context' \
+'unset:Remove tool mappings from an existing context' \
+'remove:Remove a saved context' \
+'rename:Rename a saved context' \
+    )
+    _describe -t commands 'aisw help context commands' commands "$@"
+}
+(( $+functions[_aisw__help__context__create_commands] )) ||
+_aisw__help__context__create_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw help context create commands' commands "$@"
+}
+(( $+functions[_aisw__help__context__list_commands] )) ||
+_aisw__help__context__list_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw help context list commands' commands "$@"
+}
+(( $+functions[_aisw__help__context__remove_commands] )) ||
+_aisw__help__context__remove_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw help context remove commands' commands "$@"
+}
+(( $+functions[_aisw__help__context__rename_commands] )) ||
+_aisw__help__context__rename_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw help context rename commands' commands "$@"
+}
+(( $+functions[_aisw__help__context__set_commands] )) ||
+_aisw__help__context__set_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw help context set commands' commands "$@"
+}
+(( $+functions[_aisw__help__context__unset_commands] )) ||
+_aisw__help__context__unset_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw help context unset commands' commands "$@"
+}
+(( $+functions[_aisw__help__context__use_commands] )) ||
+_aisw__help__context__use_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw help context use commands' commands "$@"
+}
+(( $+functions[_aisw__help__doctor_commands] )) ||
+_aisw__help__doctor_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw help doctor commands' commands "$@"
+}
 (( $+functions[_aisw__help__help_commands] )) ||
 _aisw__help__help_commands() {
     local commands; commands=()
@@ -512,6 +1227,18 @@ _aisw__help__list_commands() {
     local commands; commands=()
     _describe -t commands 'aisw help list commands' commands "$@"
 }
+(( $+functions[_aisw__help__project-bindings_commands] )) ||
+_aisw__help__project-bindings_commands() {
+    local commands; commands=(
+'list:List user workspace bindings and the current repo-local binding' \
+    )
+    _describe -t commands 'aisw help project-bindings commands' commands "$@"
+}
+(( $+functions[_aisw__help__project-bindings__list_commands] )) ||
+_aisw__help__project-bindings__list_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw help project-bindings list commands' commands "$@"
+}
 (( $+functions[_aisw__help__remove_commands] )) ||
 _aisw__help__remove_commands() {
     local commands; commands=()
@@ -521,6 +1248,11 @@ _aisw__help__remove_commands() {
 _aisw__help__rename_commands() {
     local commands; commands=()
     _describe -t commands 'aisw help rename commands' commands "$@"
+}
+(( $+functions[_aisw__help__repair_commands] )) ||
+_aisw__help__repair_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw help repair commands' commands "$@"
 }
 (( $+functions[_aisw__help__shell-hook_commands] )) ||
 _aisw__help__shell-hook_commands() {
@@ -532,10 +1264,67 @@ _aisw__help__status_commands() {
     local commands; commands=()
     _describe -t commands 'aisw help status commands' commands "$@"
 }
+(( $+functions[_aisw__help__uninstall_commands] )) ||
+_aisw__help__uninstall_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw help uninstall commands' commands "$@"
+}
 (( $+functions[_aisw__help__use_commands] )) ||
 _aisw__help__use_commands() {
     local commands; commands=()
     _describe -t commands 'aisw help use commands' commands "$@"
+}
+(( $+functions[_aisw__help__verify_commands] )) ||
+_aisw__help__verify_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw help verify commands' commands "$@"
+}
+(( $+functions[_aisw__help__version_commands] )) ||
+_aisw__help__version_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw help version commands' commands "$@"
+}
+(( $+functions[_aisw__help__workspace_commands] )) ||
+_aisw__help__workspace_commands() {
+    local commands; commands=(
+'bind:Bind a path, repo, remote, or default rule to a context' \
+'unbind:Remove a path, repo, remote, or default workspace binding' \
+'status:Show workspace-to-context resolution for the current directory' \
+'doctor:Validate workspace rules and current workspace configuration' \
+'guard:Set the default workspace guard mode' \
+'check:' \
+    )
+    _describe -t commands 'aisw help workspace commands' commands "$@"
+}
+(( $+functions[_aisw__help__workspace__bind_commands] )) ||
+_aisw__help__workspace__bind_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw help workspace bind commands' commands "$@"
+}
+(( $+functions[_aisw__help__workspace__check_commands] )) ||
+_aisw__help__workspace__check_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw help workspace check commands' commands "$@"
+}
+(( $+functions[_aisw__help__workspace__doctor_commands] )) ||
+_aisw__help__workspace__doctor_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw help workspace doctor commands' commands "$@"
+}
+(( $+functions[_aisw__help__workspace__guard_commands] )) ||
+_aisw__help__workspace__guard_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw help workspace guard commands' commands "$@"
+}
+(( $+functions[_aisw__help__workspace__status_commands] )) ||
+_aisw__help__workspace__status_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw help workspace status commands' commands "$@"
+}
+(( $+functions[_aisw__help__workspace__unbind_commands] )) ||
+_aisw__help__workspace__unbind_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw help workspace unbind commands' commands "$@"
 }
 (( $+functions[_aisw__init_commands] )) ||
 _aisw__init_commands() {
@@ -547,6 +1336,37 @@ _aisw__list_commands() {
     local commands; commands=()
     _describe -t commands 'aisw list commands' commands "$@"
 }
+(( $+functions[_aisw__project-bindings_commands] )) ||
+_aisw__project-bindings_commands() {
+    local commands; commands=(
+'list:List user workspace bindings and the current repo-local binding' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'aisw project-bindings commands' commands "$@"
+}
+(( $+functions[_aisw__project-bindings__help_commands] )) ||
+_aisw__project-bindings__help_commands() {
+    local commands; commands=(
+'list:List user workspace bindings and the current repo-local binding' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'aisw project-bindings help commands' commands "$@"
+}
+(( $+functions[_aisw__project-bindings__help__help_commands] )) ||
+_aisw__project-bindings__help__help_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw project-bindings help help commands' commands "$@"
+}
+(( $+functions[_aisw__project-bindings__help__list_commands] )) ||
+_aisw__project-bindings__help__list_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw project-bindings help list commands' commands "$@"
+}
+(( $+functions[_aisw__project-bindings__list_commands] )) ||
+_aisw__project-bindings__list_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw project-bindings list commands' commands "$@"
+}
 (( $+functions[_aisw__remove_commands] )) ||
 _aisw__remove_commands() {
     local commands; commands=()
@@ -556,6 +1376,11 @@ _aisw__remove_commands() {
 _aisw__rename_commands() {
     local commands; commands=()
     _describe -t commands 'aisw rename commands' commands "$@"
+}
+(( $+functions[_aisw__repair_commands] )) ||
+_aisw__repair_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw repair commands' commands "$@"
 }
 (( $+functions[_aisw__shell-hook_commands] )) ||
 _aisw__shell-hook_commands() {
@@ -567,10 +1392,116 @@ _aisw__status_commands() {
     local commands; commands=()
     _describe -t commands 'aisw status commands' commands "$@"
 }
+(( $+functions[_aisw__uninstall_commands] )) ||
+_aisw__uninstall_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw uninstall commands' commands "$@"
+}
 (( $+functions[_aisw__use_commands] )) ||
 _aisw__use_commands() {
     local commands; commands=()
     _describe -t commands 'aisw use commands' commands "$@"
+}
+(( $+functions[_aisw__verify_commands] )) ||
+_aisw__verify_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw verify commands' commands "$@"
+}
+(( $+functions[_aisw__version_commands] )) ||
+_aisw__version_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw version commands' commands "$@"
+}
+(( $+functions[_aisw__workspace_commands] )) ||
+_aisw__workspace_commands() {
+    local commands; commands=(
+'bind:Bind a path, repo, remote, or default rule to a context' \
+'unbind:Remove a path, repo, remote, or default workspace binding' \
+'status:Show workspace-to-context resolution for the current directory' \
+'doctor:Validate workspace rules and current workspace configuration' \
+'guard:Set the default workspace guard mode' \
+'check:' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'aisw workspace commands' commands "$@"
+}
+(( $+functions[_aisw__workspace__bind_commands] )) ||
+_aisw__workspace__bind_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw workspace bind commands' commands "$@"
+}
+(( $+functions[_aisw__workspace__check_commands] )) ||
+_aisw__workspace__check_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw workspace check commands' commands "$@"
+}
+(( $+functions[_aisw__workspace__doctor_commands] )) ||
+_aisw__workspace__doctor_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw workspace doctor commands' commands "$@"
+}
+(( $+functions[_aisw__workspace__guard_commands] )) ||
+_aisw__workspace__guard_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw workspace guard commands' commands "$@"
+}
+(( $+functions[_aisw__workspace__help_commands] )) ||
+_aisw__workspace__help_commands() {
+    local commands; commands=(
+'bind:Bind a path, repo, remote, or default rule to a context' \
+'unbind:Remove a path, repo, remote, or default workspace binding' \
+'status:Show workspace-to-context resolution for the current directory' \
+'doctor:Validate workspace rules and current workspace configuration' \
+'guard:Set the default workspace guard mode' \
+'check:' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'aisw workspace help commands' commands "$@"
+}
+(( $+functions[_aisw__workspace__help__bind_commands] )) ||
+_aisw__workspace__help__bind_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw workspace help bind commands' commands "$@"
+}
+(( $+functions[_aisw__workspace__help__check_commands] )) ||
+_aisw__workspace__help__check_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw workspace help check commands' commands "$@"
+}
+(( $+functions[_aisw__workspace__help__doctor_commands] )) ||
+_aisw__workspace__help__doctor_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw workspace help doctor commands' commands "$@"
+}
+(( $+functions[_aisw__workspace__help__guard_commands] )) ||
+_aisw__workspace__help__guard_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw workspace help guard commands' commands "$@"
+}
+(( $+functions[_aisw__workspace__help__help_commands] )) ||
+_aisw__workspace__help__help_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw workspace help help commands' commands "$@"
+}
+(( $+functions[_aisw__workspace__help__status_commands] )) ||
+_aisw__workspace__help__status_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw workspace help status commands' commands "$@"
+}
+(( $+functions[_aisw__workspace__help__unbind_commands] )) ||
+_aisw__workspace__help__unbind_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw workspace help unbind commands' commands "$@"
+}
+(( $+functions[_aisw__workspace__status_commands] )) ||
+_aisw__workspace__status_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw workspace status commands' commands "$@"
+}
+(( $+functions[_aisw__workspace__unbind_commands] )) ||
+_aisw__workspace__unbind_commands() {
+    local commands; commands=()
+    _describe -t commands 'aisw workspace unbind commands' commands "$@"
 }
 
 if [ "$funcstack[1]" = "_aisw" ]; then

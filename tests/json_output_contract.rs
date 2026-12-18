@@ -57,6 +57,7 @@ fn list_json_contract_snapshot() {
 
     let json = run_json(&env, &["list", "--json"]);
     let expected = serde_json::json!({
+        "dsh": {"active":null,"profiles":[]},
         "agy": {
             "active": null,
             "profiles": [],
@@ -177,6 +178,27 @@ fn status_json_contract_snapshot() {
             "credentials_present": false,
             "permissions_ok": true,
         },
+        {
+            "tool": "dsh",
+            "binary_found": false,
+            "binary_path": null,
+            "binary_version": null,
+            "binary_compatibility": null,
+        "compatibility_baseline": "0.3.0-rc.4",
+            "stored_profiles": 0,
+            "active_profile": null,
+            "auth_method": null,
+            "credential_backend": null,
+            "claude_auth_classification": null,
+            "codex_auth_classification": null,
+            "antigravity_auth_classification": null,
+            "state_mode": null,
+            "active_profile_applied": null,
+            "live_state_diagnostic": null,
+            "credential_state": "missing",
+            "credentials_present": false,
+            "permissions_ok": true,
+        },
     ]);
 
     assert_eq!(json, expected);
@@ -245,8 +267,8 @@ fn list_json_contract_preserved_with_filter_and_sort_flags() {
     );
 
     let root = json.as_object().expect("list json should be object");
-    assert_eq!(root.len(), 4);
-    for tool in ["agy", "codex", "gemini"] {
+    assert_eq!(root.len(), 5);
+    for tool in ["agy", "codex", "gemini", "dsh"] {
         let entry = root.get(tool).expect("tool key should exist");
         assert_eq!(entry["active"], serde_json::Value::Null);
         assert_eq!(

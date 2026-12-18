@@ -211,7 +211,7 @@ fn detect_live_accounts(
     user_home: &Path,
     detected: &HashMap<Tool, Option<DetectedTool>>,
 ) -> Result<Vec<LiveAccountStatus>> {
-    Ok(vec![
+    let mut accounts = vec![
         detect_live_claude(
             aisw_home,
             user_home,
@@ -234,7 +234,47 @@ fn detect_live_accounts(
                 .get(&Tool::Antigravity)
                 .and_then(|entry| entry.as_ref()),
         )?,
-    ])
+    ];
+    let installed = detected.get(&Tool::Deepseek).is_some_and(Option::is_some);
+    let probe = auth::deepseek::detect(user_home);
+    let found = matches!(probe, Ok(Some(_)));
+    let store = ProfileStore::new(aisw_home);
+    let existing_profile = if found {
+        ConfigStore::new(aisw_home)
+            .load()?
+            .profiles_for(Tool::Deepseek)
+            .keys()
+            .find(|name| auth::deepseek::matches(&store, name, user_home).unwrap_or(false))
+            .cloned()
+    } else {
+        None
+    };
+    accounts.push(LiveAccountStatus {
+        tool: Tool::Deepseek.binary_name(),
+        detected: installed,
+        outcome: if existing_profile.is_some() {
+            "already_managed"
+        } else if found {
+            "detected"
+        } else if probe.is_err() {
+            "local_state_without_importable_auth"
+        } else {
+            "no_live_auth"
+        },
+        auth_method: probe
+            .as_ref()
+            .ok()
+            .and_then(|v| *v)
+            .map(|method| match method {
+                AuthMethod::OAuth => "oauth",
+                AuthMethod::ApiKey => "api_key",
+            }),
+        source_description: found.then(|| "DeepSeek Harness credential file".to_owned()),
+        existing_profile,
+        local_state: None,
+        note: probe.err().map(|e| e.to_string()),
+    });
+    Ok(accounts)
 }
 
 fn print_detected_tools(detected: &HashMap<Tool, Option<DetectedTool>>) {
@@ -503,6 +543,9 @@ fn import_credentials(
         "The live account shown here is whatever the upstream tool is using right now and may have changed outside aisw.",
     );
     output::print_blank_line();
+    if detected.get(&Tool::Deepseek).is_some_and(Option::is_some) {
+        output::print_info("DeepSeek Harness: use 'aisw add deepseek work' or link a signed-in home with --from-live.");
+    }
     import_claude(
         aisw_home,
         user_home,

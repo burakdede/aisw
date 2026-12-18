@@ -43,9 +43,9 @@ aisw() {
   done
   if [ \"$1\" = \"use\" ] || { [ \"$1\" = \"context\" ] && [ \"$2\" = \"use\" ]; }; then
     local __aisw_env
-    __aisw_env=$(command aisw \"$@\" --emit-env) || return $?
+    __aisw_env=$(AISW_SHELL_HOOK=preview command aisw \"$@\" --emit-env) || return $?
+    (eval \"$__aisw_env\" && command aisw \"$@\") || return $?
     eval \"$__aisw_env\" || return $?
-    command aisw \"$@\" || return $?
     __aisw_prompt_check || true
     return 0
   else
@@ -67,6 +67,16 @@ gemini() {
 agy() {
   command aisw workspace check --tool antigravity || return $?
   command agy \"$@\"
+}
+dsh() {
+  local __aisw_arg __aisw_route=''
+  for __aisw_arg in \"$@\"; do
+    case \"$__aisw_arg\" in
+      --patch|--patch=*|--public-url|--public-url=*) __aisw_route=--dsh-override ;;
+    esac
+  done
+  command aisw workspace check --tool deepseek ${__aisw_route:+$__aisw_route} || return $?
+  command dsh \"$@\"
 }
 __aisw_install_prompt_hook
 ";
@@ -92,16 +102,31 @@ function aisw
     return $status
   end
   if test \"$argv[1]\" = \"use\"; or begin; test \"$argv[1]\" = \"context\"; and test \"$argv[2]\" = \"use\"; end
-    set -l env_script (command aisw $argv --emit-env | string collect)
+    set -l env_script (AISW_SHELL_HOOK=preview command aisw $argv --emit-env | string collect)
     set -l result $pipestatus[1]
     if test $result -ne 0
       return $result
     end
+    set -l keys DSH_HOME CLAUDE_CONFIG_DIR CODEX_HOME ANTHROPIC_API_KEY AISW_CLAUDE_API_KEY_SHA256 GEMINI_API_KEY
+    set -l present
+    for key in $keys
+      if set -q $key
+        set -a present $key
+        set -f saved_$key $$key
+      end
+    end
     eval $env_script
-    or return $status
-    command aisw $argv
+    and command aisw $argv
     set result $status
     if test $result -ne 0
+      for key in $keys
+        set -l saved saved_$key
+        if contains -- $key $present
+          set -gx $key $$saved
+        else
+          set -eg $key
+        end
+      end
       return $result
     end
     __aisw_prompt_check
@@ -133,6 +158,15 @@ function agy
   command aisw workspace check --tool antigravity
   or return $status
   command agy $argv
+end
+function dsh
+  set -l route
+  if string match -qr -- '^--(patch|public-url)(=|$)' $argv
+    set route --dsh-override
+  end
+  command aisw workspace check --tool deepseek $route
+  or return $status
+  command dsh $argv
 end
 ";
 
@@ -178,23 +212,37 @@ function global:aisw {
     return
   }
   if ($ArgsRest.Length -gt 0 -and ($ArgsRest[0] -eq 'use' -or ($ArgsRest.Length -gt 1 -and $ArgsRest[0] -eq 'context' -and $ArgsRest[1] -eq 'use'))) {
-    $envScript = & $aiswBin @ArgsRest --emit-env | Out-String
-    $activationExit = $LASTEXITCODE
+    try {
+      $env:AISW_SHELL_HOOK = 'preview'
+      $envScript = & $aiswBin @ArgsRest --emit-env | Out-String
+      $activationExit = $LASTEXITCODE
+    } finally {
+      $env:AISW_SHELL_HOOK = '1'
+    }
     if ($activationExit -ne 0) {
       $global:LASTEXITCODE = $activationExit
       return
     }
-    if (-not [string]::IsNullOrWhiteSpace($envScript)) {
-      try {
+    $saved = @{}
+    foreach ($key in 'DSH_HOME', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'ANTHROPIC_API_KEY', 'AISW_CLAUDE_API_KEY_SHA256', 'GEMINI_API_KEY') {
+      $saved[$key] = [Environment]::GetEnvironmentVariable($key)
+    }
+    $activationExit = 1
+    try {
+      if (-not [string]::IsNullOrWhiteSpace($envScript)) {
         Invoke-Expression $envScript -ErrorAction Stop
-      } catch {
-        $global:LASTEXITCODE = 1
-        Write-Error 'Could not apply the AISW shell environment.' -ErrorAction Continue
-        return
+      }
+      & $aiswBin @ArgsRest
+      $activationExit = $LASTEXITCODE
+    } catch {
+      Write-Error 'Could not apply the AISW shell environment.' -ErrorAction Continue
+    } finally {
+      if ($activationExit -ne 0) {
+        foreach ($key in $saved.Keys) {
+          [Environment]::SetEnvironmentVariable($key, $saved[$key])
+        }
       }
     }
-    & $aiswBin @ArgsRest
-    $activationExit = $LASTEXITCODE
     if ($activationExit -ne 0) {
       $global:LASTEXITCODE = $activationExit
       return
@@ -228,6 +276,14 @@ function global:agy {
   & (__aisw_bin) workspace check --tool antigravity
   if ($LASTEXITCODE -ne 0) { return }
   & (__aisw_get_command_path 'agy') @ArgsRest
+}
+function global:dsh {
+  param([Parameter(ValueFromRemainingArguments = $true)][string[]]$ArgsRest)
+  $route = @()
+  if ($ArgsRest -match '^--(patch|public-url)(=|$)') { $route = @('--dsh-override') }
+  & (__aisw_bin) workspace check --tool deepseek @route
+  if ($LASTEXITCODE -ne 0) { return }
+  & (__aisw_get_command_path 'dsh') @ArgsRest
 }
 "#;
 

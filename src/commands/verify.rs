@@ -77,6 +77,7 @@ fn collect(home: &Path, user_home: &Path, path_var: &std::ffi::OsStr) -> Result<
     let tool_statuses = status::collect_status(home, user_home, &path_var.to_os_string())?;
     let tools = tool_statuses
         .iter()
+        .filter(|s| s.tool != Tool::Deepseek || s.binary_found || s.stored_profiles > 0)
         .map(tool_verification)
         .collect::<Vec<_>>();
     let summary = summarize(&doctor_report.checks, &tools);
@@ -160,6 +161,23 @@ fn tool_verification(tool: &status::ToolStatus) -> ToolVerification {
             ));
         }
         VerifyStatus::Fail
+    } else if tool.tool == Tool::Deepseek {
+        if tool.active_profile_applied.is_none() {
+            issues.push("Could not verify the linked DeepSeek credential".into());
+            remediation.push(
+                "Inspect 'aisw doctor --json' and check the credential in the selected Harness home.".into(),
+            );
+            VerifyStatus::Fail
+        } else {
+            issues.push("Local DeepSeek credential matches. Remote validity and account identity are unverified.".into());
+            let guidance = if tool.auth_method.as_deref() == Some("api_key") {
+                "Check the API key owner and billing on the DeepSeek Platform before sending a prompt."
+            } else {
+                "Start a fresh dsh web --port 0 and check the account before sending a prompt."
+            };
+            remediation.push(guidance.into());
+            VerifyStatus::Warn
+        }
     } else if tool.tool == Tool::Claude
         && tool.credential_backend.as_deref() == Some("file")
         && cfg!(target_os = "macos")

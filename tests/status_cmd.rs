@@ -283,7 +283,7 @@ fn status_json_has_expected_keys() {
     let json: serde_json::Value = serde_json::from_slice(&output).expect("invalid JSON");
     assert!(json.is_array());
     let arr = json.as_array().unwrap();
-    assert_eq!(arr.len(), 4); // one entry per tool
+    assert_eq!(arr.len(), 5); // one entry per tool
 
     let claude = arr.iter().find(|e| e["tool"] == "claude").unwrap();
     assert_eq!(claude["binary_found"], true);

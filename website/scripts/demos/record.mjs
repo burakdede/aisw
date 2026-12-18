@@ -16,6 +16,7 @@ const toolVersions = {
   codex: 'codex-cli 0.177.1',
   gemini: '0.73.0',
   agy: '1.5.29',
+  dsh: '0.3.0-rc.4',
 };
 
 function fakeJwt(claims) {

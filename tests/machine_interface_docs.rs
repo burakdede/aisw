@@ -30,13 +30,15 @@ fn automation_docs_publish_the_machine_interface_contract() {
 
 #[test]
 fn profile_onboarding_lists_every_supported_tool() {
+    let names = aisw::types::Tool::ALL.map(|tool| format!("`{}`", tool.cli_name()));
+    let expected = format!("`<tool>` is one of: {}.", names.join(", "));
     for path in [
         "docs/adding-profiles.md",
         "website/src/content/docs/adding-profiles.md",
     ] {
         let content = read_repo_file(path);
         assert!(
-            content.contains("`<tool>` is one of: `claude`, `codex`, `gemini`, `antigravity`."),
+            content.contains(&expected),
             "profile onboarding is missing a supported tool: {path}"
         );
     }

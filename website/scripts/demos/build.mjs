@@ -36,6 +36,24 @@ const profiles = active => ({
 });
 
 const demos = {
+  'deepseek': [
+    ...setup(
+      'DSH_HOME=~/.dsh-aisw/work aisw add deepseek work --from-live',
+      'DSH_HOME=~/.dsh-aisw/personal aisw add deepseek personal --from-live',
+    ),
+    {
+      title: 'Saved profiles', command: 'aisw list deepseek', hold: 4,
+      lines: [/^DeepSeek Harness$/, /^personal /, /^work /], active: 'personal',
+    },
+    {
+      title: 'Switch to work', command: 'aisw use deepseek work', hold: 4,
+      lines: [/^DeepSeek Harness → work$/, /^Active profile updated\.$/],
+    },
+    {
+      title: 'Check the next launch', command: 'echo "$DSH_HOME"', hold: 4,
+      lines: [/^~\/\.dsh-aisw\/work$/],
+    },
+  ],
   'guard-repository': [
     ...contexts,
     ...setup('cd ~/code/company-api', 'aisw workspace bind . --context work', 'aisw workspace guard --mode strict'),
@@ -96,6 +114,19 @@ for (const [name, steps] of Object.entries(demos)) {
       DEMO_WORK: 'AIza' + 'g'.repeat(35),
       DEMO_PERSONAL: 'AIza' + 'p'.repeat(35),
     });
+    if (name === 'deepseek') {
+      for (const profile of ['personal', 'work']) {
+        box.write(`.dsh-aisw/${profile}/.credentials.yaml`, JSON.stringify({
+          version: 1,
+          records: {
+            'deepseek-account-platform/default': {
+              kind: 'grant',
+              payload: { version: 1, issuer: 'https://platform.deepseek.com', token: `demo-${profile}` },
+            },
+          },
+        }));
+      }
+    }
     box.liveClaudeLogin('you@personal.dev');
     box.liveCodexLogin('you@personal.dev');
     box.git('code/company-api', 'git@github.com:your-org/company-api.git');

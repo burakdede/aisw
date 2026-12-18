@@ -213,6 +213,14 @@ pub fn check_profile_permissions(
             }
         };
 
+        if tool == Tool::Deepseek {
+            if let Err(error) = crate::auth::deepseek::resolve(profile_store, name) {
+                results.push(CheckResult::fail(
+                    format!("binding/{tool}/{name}"),
+                    error.to_string(),
+                ));
+            }
+        }
         let inventory = match crate::auth::files::profile_file_inventory(
             &profile_dir,
             tool,
@@ -347,6 +355,14 @@ pub fn collect(home: &Path, user_home: &Path, path_var: &std::ffi::OsStr) -> Doc
 
     // 1. Tool binaries
     for tool in Tool::ALL {
+        if tool == Tool::Deepseek
+            && config_store
+                .load()
+                .is_ok_and(|c| c.profiles_for(tool).is_empty())
+            && crate::tool_detection::detect_in(tool, path_var.to_owned()).is_none()
+        {
+            continue;
+        }
         checks.push(check_tool_binary(tool, path_var));
     }
 

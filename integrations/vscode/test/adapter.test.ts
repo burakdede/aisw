@@ -11,6 +11,7 @@ test('adapter executes a fake CLI and preserves structured failures', { skip: pr
   const binary = path.join(directory, 'aisw');
   await writeFile(binary, `#!/bin/sh
 case "$2 $3" in
+  "use deepseek"|"remove deepseek") [ "$4" = work ] || exit 2; printf '%s\\n' '{"ok":true,"command":"deepseek","result":{}}' ;;
   "version --json") printf '%s\\n' '{"version":"0.3.10","cli_api_version":1,"json_schema_version":1,"progress_schema_version":1}' ;;
   "capabilities --json") printf '%s\\n' '{"version":"0.3.10","cli_api_version":1,"json_schema_version":1,"progress_schema_version":1,"features":{"mutation_json":true,"verify":true,"contexts":true}}' ;;
 	  "list --json") printf '%s\\n' '{"claude":{"active":null,"profiles":[]}}' ;;
@@ -26,6 +27,8 @@ esac
   assert.equal((await adapter.profiles()).claude.profiles.length, 0);
   const report = await adapter.verify() as { summary: { status: string } };
   assert.equal(report.summary.status, 'fail');
+  assert.equal((await adapter.useProfile('dsh', 'work')).ok, true);
+  assert.equal((await adapter.removeProfile('dsh', 'work')).ok, true);
   const removed = await adapter.removeProfile('claude', 'work');
   assert.deepEqual((removed.result as { backup_ids: string[] }).backup_ids, ['backup-123']);
   const restored = await adapter.restoreBackup('backup-123');
