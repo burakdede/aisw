@@ -11,7 +11,7 @@ credential files, but cannot update the parent shell. Environment-based auth,
 including Claude API keys, requires the hook or evaluated `--emit-env` output.
 The hook adds two capabilities:
 
-1. Applying environment variable exports (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`) into the current shell session when you run `aisw use` or `aisw context use`.
+1. Applying environment variable exports (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `DSH_HOME`) into the current shell session when you run `aisw use` or `aisw context use`.
 2. Wrapping `claude`, `codex`, `agy`, `dsh` (DeepSeek Harness, unreleased), and `gemini` so that [workspace guardrails](workspace.md) are enforced before each launch.
 
 ## Install
@@ -106,16 +106,15 @@ The `aisw` shell function intercepts `aisw use ...` and `aisw context use ...`:
 
 Explicit `--emit-env`, `--json` and `--progress-json` calls pass directly to the
 binary. The hook preserves their output and exit status without evaluating it.
-For ordinary interactive switching, it:
+For interactive switches, the hook previews the exports without committing a
+selection. It applies the switch under the proposed environment and keeps those
+exports only after the live credential checks succeed. A failed switch returns
+an error and preserves the previous shell environment.
 
-1. Runs the command with `--emit-env` to calculate the selected state and print shell exports to stdout.
-2. Evals those exports so `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, and `GEMINI_API_KEY` are set immediately in the current session.
-3. Runs the command again so credentials are applied to the root the agent will read, then passes all other subcommands through to the binary unchanged.
-
-If activation fails while generating exports, the hook shows the error, returns
-failure and leaves the previous shell environment intact. It does not evaluate
-failed output or retry the failed activation. A later activation failure also
-remains a failure; the workspace prompt check cannot overwrite its exit status.
+For example, if a second tool fails during a context switch, `DSH_HOME` still
+points to the previous DeepSeek profile. The hook never exports a DeepSeek key.
+After a successful switch, start a new `dsh web --port 0` process. An existing
+Harness tab stays connected to its original server.
 
 Conflicting external authentication is preserved. The error names the variable
 and shows the command for your shell to clear it. If you want the selected AISW

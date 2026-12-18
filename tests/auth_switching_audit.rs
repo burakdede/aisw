@@ -1734,10 +1734,26 @@ done
         };
         let added = json(&["add", "deepseek", "billing", "--api-key", "mock-secret-one"]);
         assert_eq!(added["result"]["auth_method"], "api_key");
+        let detected = json(&["init", "--no-shell-hook", "--detect-live"]);
+        let account = detected["result"]["live_accounts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["tool"] == "dsh")
+            .unwrap();
+        assert_eq!(account["outcome"], "already_managed");
+        assert_eq!(account["auth_method"], "api_key");
+        assert_eq!(account["existing_profile"], "billing");
         let switch = json(&["use", "deepseek", "billing"]);
         assert_eq!(switch["result"]["active"]["dsh"], "billing");
         assert_eq!(switch["result"]["live_match"]["dsh"], true);
         assert_eq!(json(&["list"])["dsh"]["profiles"][0]["auth"], "api_key");
+        env.cmd()
+            .env("DSH_HOME", &home)
+            .args(["status", "--tool", "deepseek"])
+            .assert()
+            .success()
+            .stdout(contains("API key owner"));
         let matched = verify();
         assert_eq!(matched["status"], "warn");
         assert!(matched["issues"][0]

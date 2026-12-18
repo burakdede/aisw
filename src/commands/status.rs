@@ -531,9 +531,10 @@ fn status_message(s: &ToolStatus) -> &'static str {
     }
     if s.tool == Tool::Deepseek {
         return match s.active_profile_applied {
-            Some(true) => {
-                "local credential matches. Confirm the account in a fresh dsh web --port 0 session"
+            Some(true) if s.auth_method.as_deref() == Some("api_key") => {
+                "local match. Check API key owner and billing on DeepSeek Platform"
             }
+            Some(true) => "local match. Confirm account in a fresh dsh web --port 0",
             Some(false) => "DSH_HOME differs. Use the shell hook or --emit-env",
             None => "cannot verify DeepSeek credentials. Run aisw doctor",
         };
