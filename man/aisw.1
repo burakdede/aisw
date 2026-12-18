@@ -1,13 +1,22 @@
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
-.TH aisw 1  "aisw 0.1.0" 
+.TH aisw 1  "aisw 0.3.13"
 .SH NAME
-aisw \- Manage multiple accounts for Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI
+aisw \- Manage multiple accounts for Claude Code, Codex CLI, Antigravity CLI, Gemini CLI, and DeepSeek Harness
 .SH SYNOPSIS
-\fBaisw\fR [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIsubcommands\fR>
+\fBaisw\fR [\fB\-\-no\-color\fR] [\fB\-\-non\-interactive\fR] [\fB\-\-quiet\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIsubcommands\fR>
 .SH DESCRIPTION
-Manage multiple accounts for Claude Code, Codex CLI, Antigravity CLI, and Gemini CLI
+Manage multiple accounts for Claude Code, Codex CLI, Antigravity CLI, Gemini CLI, and DeepSeek Harness
 .SH OPTIONS
+.TP
+\fB\-\-no\-color\fR
+Disable colored output
+.TP
+\fB\-\-non\-interactive\fR
+Disable all interactive prompting; commands must be fully specified
+.TP
+\fB\-\-quiet\fR
+Suppress human\-oriented presentation output
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help
@@ -16,8 +25,17 @@ Print help
 Print version
 .SH SUBCOMMANDS
 .TP
+aisw\-version(1)
+Show CLI version details
+.TP
+aisw\-capabilities(1)
+Show supported machine\-readable capabilities
+.TP
 aisw\-add(1)
 Add a new account profile for a tool
+.TP
+aisw\-context(1)
+Manage named multi\-tool contexts
 .TP
 aisw\-use(1)
 Switch the active account for a tool
@@ -35,7 +53,10 @@ aisw\-status(1)
 Show current active profiles and credential status
 .TP
 aisw\-init(1)
-First\-run setup: shell integration and credential import
+First\-run setup: shell integration and import of current live upstream credentials
+.TP
+aisw\-uninstall(1)
+Remove aisw shell integration and optionally delete aisw\-managed data
 .TP
 aisw\-shell\-hook(1)
 Print the shell integration hook for the given shell
@@ -43,7 +64,22 @@ Print the shell integration hook for the given shell
 aisw\-backup(1)
 Manage credential backups
 .TP
+aisw\-doctor(1)
+Run a health check on the aisw installation and tool environment
+.TP
+aisw\-verify(1)
+Verify that aisw\-managed state and live tool state are coherent
+.TP
+aisw\-repair(1)
+Repair safe local aisw state issues such as missing home/config or broad permissions
+.TP
+aisw\-project\-bindings(1)
+List saved workspace/project binding rules for GUI and automation
+.TP
+aisw\-workspace(1)
+Bind workspaces to expected contexts and enforce guardrails
+.TP
 aisw\-help(1)
 Print this message or the help of the given subcommand(s)
 .SH VERSION
-v0.1.0
+v0.3.13
