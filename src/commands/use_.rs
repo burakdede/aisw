@@ -220,6 +220,9 @@ fn run_for_tool_unlocked(
         )?;
     } else if !emit_env {
         print_switch_summary(&resolved, home, user_home);
+    } else if requested_profile_name.is_none() {
+        // Only the shell hook gets here: it reuses this name for the switch.
+        println!("{}", picked_profile_line(&resolved.profile_name)?);
     }
 
     Ok(warnings)
@@ -946,14 +949,25 @@ fn resolve_profile_name(
         );
     }
 
-    if emit_env {
+    // A current shell hook captures stdout in this preview, so the picker only
+    // needs stdin and stderr, where dialoguer draws it.
+    let hook_pick = emit_env
+        && std::env::var("AISW_SHELL_HOOK").as_deref() == Ok("preview")
+        && std::env::var("AISW_SHELL_PICK").as_deref() == Ok("1");
+
+    if emit_env && !hook_pick {
         anyhow::bail!(
             "--emit-env requires an explicit profile name.\n  Re-run as: aisw use {} <profile> --emit-env",
             tool.cli_name()
         );
     }
 
-    if !stdin_stdout_are_tty() {
+    let interactive = if hook_pick {
+        std::io::stdin().is_terminal() && std::io::stderr().is_terminal()
+    } else {
+        stdin_stdout_are_tty()
+    };
+    if !interactive {
         anyhow::bail!(
             "use without a profile requires an interactive TTY.\n  Re-run as: aisw use {} <profile>",
             tool.cli_name()
@@ -961,6 +975,17 @@ fn resolve_profile_name(
     }
 
     select_profile_interactively(tool, profiles, active)
+}
+
+/// The assignment that tells the shell hook which profile was picked.
+fn picked_profile_line(name: &str) -> Result<String> {
+    // The hook evaluates this line, so never emit anything but a plain name.
+    crate::profile::validate_profile_name(name)?;
+    Ok(match std::env::var("AISW_SHELL").ok().as_deref() {
+        Some("pwsh") => format!("$__aisw_picked = '{name}'"),
+        Some("fish") => format!("set __aisw_picked '{name}'"),
+        _ => format!("__aisw_picked='{name}'"),
+    })
 }
 
 fn stdin_stdout_are_tty() -> bool {

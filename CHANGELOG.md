@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed
+
+- `aisw use <tool>` without a profile opens the picker when the shell hook is
+  loaded. Reload the shell hook after upgrading.
+
 ## 0.3.14 - 2026-12-18
 
 ### Added
