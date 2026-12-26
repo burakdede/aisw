@@ -42,9 +42,9 @@ aisw() {
     esac
   done
   if [ \"$1\" = \"use\" ] || { [ \"$1\" = \"context\" ] && [ \"$2\" = \"use\" ]; }; then
-    local __aisw_env
-    __aisw_env=$(AISW_SHELL_HOOK=preview command aisw \"$@\" --emit-env) || return $?
-    (eval \"$__aisw_env\" && command aisw \"$@\") || return $?
+    local __aisw_env __aisw_picked=''
+    __aisw_env=$(AISW_SHELL_HOOK=preview AISW_SHELL_PICK=1 command aisw \"$@\" --emit-env) || return $?
+    (eval \"$__aisw_env\" && command aisw \"$@\" ${__aisw_picked:+\"$__aisw_picked\"}) || return $?
     eval \"$__aisw_env\" || return $?
     __aisw_prompt_check || true
     return 0
@@ -102,7 +102,8 @@ function aisw
     return $status
   end
   if test \"$argv[1]\" = \"use\"; or begin; test \"$argv[1]\" = \"context\"; and test \"$argv[2]\" = \"use\"; end
-    set -l env_script (AISW_SHELL_HOOK=preview command aisw $argv --emit-env | string collect)
+    set -l __aisw_picked
+    set -l env_script (AISW_SHELL_HOOK=preview AISW_SHELL_PICK=1 command aisw $argv --emit-env | string collect)
     set -l result $pipestatus[1]
     if test $result -ne 0
       return $result
@@ -116,7 +117,7 @@ function aisw
       end
     end
     eval $env_script
-    and command aisw $argv
+    and command aisw $argv $__aisw_picked
     set result $status
     if test $result -ne 0
       for key in $keys
@@ -214,10 +215,12 @@ function global:aisw {
   if ($ArgsRest.Length -gt 0 -and ($ArgsRest[0] -eq 'use' -or ($ArgsRest.Length -gt 1 -and $ArgsRest[0] -eq 'context' -and $ArgsRest[1] -eq 'use'))) {
     try {
       $env:AISW_SHELL_HOOK = 'preview'
+      $env:AISW_SHELL_PICK = '1'
       $envScript = & $aiswBin @ArgsRest --emit-env | Out-String
       $activationExit = $LASTEXITCODE
     } finally {
       $env:AISW_SHELL_HOOK = '1'
+      Remove-Item Env:AISW_SHELL_PICK -ErrorAction SilentlyContinue
     }
     if ($activationExit -ne 0) {
       $global:LASTEXITCODE = $activationExit
@@ -228,11 +231,13 @@ function global:aisw {
       $saved[$key] = [Environment]::GetEnvironmentVariable($key)
     }
     $activationExit = 1
+    $__aisw_picked = $null
     try {
       if (-not [string]::IsNullOrWhiteSpace($envScript)) {
         Invoke-Expression $envScript -ErrorAction Stop
       }
-      & $aiswBin @ArgsRest
+      $picked = @($__aisw_picked | Where-Object { $_ })
+      & $aiswBin @ArgsRest @picked
       $activationExit = $LASTEXITCODE
     } catch {
       Write-Error 'Could not apply the AISW shell environment.' -ErrorAction Continue
